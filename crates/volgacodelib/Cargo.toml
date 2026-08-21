@@ -1,0 +1,11 @@
+[package]
+name = "volgacodelib"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ['cdylib']
+
+[dependencies]
+image = "0.25.10"
+volgacode = { path = "../.." }
