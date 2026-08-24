@@ -2,9 +2,14 @@
 name = "volgacodelib_ora"
 edition.workspace = true
 version.workspace = true
+links = "oci"
 
 [lib]
 crate-type = ['cdylib']
+
+[dependencies]
+image = "0.25.10"
+volgacode = { path = "../.." }
 
 [build-dependencies]
 bindgen = "0.72.1"

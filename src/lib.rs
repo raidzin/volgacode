@@ -7,31 +7,13 @@ use barcoders::generators::image::Image;
 use image::RgbaImage;
 
 pub use crate::config::CodeConfig;
+pub use crate::config::CodeType;
 
-pub fn create_barcode(
-    data: &str,
-    code_type: CodeType,
-    code_config: CodeConfig,
-) -> Result<RgbaImage, GenerationError> {
-    match code_type {
+pub fn create_barcode(data: &str, code_config: CodeConfig) -> Result<RgbaImage, GenerationError> {
+    match code_config.code_type {
         CodeType::Itf => {
             let generator = barcode::ItfBarcode::new(data, code_config);
             generator.generate_image()
-        }
-    }
-}
-
-pub enum CodeType {
-    Itf,
-}
-
-impl TryFrom<&str> for CodeType {
-    type Error = String;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.to_lowercase().as_str() {
-            "itf" => Ok(CodeType::Itf),
-            _ => Err("Unknown code format".to_owned()),
         }
     }
 }
@@ -44,10 +26,10 @@ pub trait CodeGenerator {
     fn generate_image(&self) -> Result<RgbaImage, GenerationError> {
         let encoded = self.generate()?;
 
-        let image = Image::png(self.config().size());
-        let image = image.generate_buffer(encoded)?;
+        let image = Image::png(self.config().size);
+        let image_buffer = image.generate_buffer(encoded)?;
 
-        Ok(image)
+        Ok(image_buffer)
     }
 }
 

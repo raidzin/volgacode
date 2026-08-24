@@ -1,74 +1,40 @@
+use clap::ValueEnum;
+
 const DEFAULT_SIZE: u32 = 50;
-const DEFAULT_FONT_HEIGHT: u32 = DEFAULT_SIZE / 5;
-const DEFAULT_LINE_HEIGHT: u32 = DEFAULT_FONT_HEIGHT * 2;
 
 pub struct CodeConfig {
-    size: u32,
-    label: Option<LabelConfig>,
+    pub code_type: CodeType,
+    pub size: u32,
 }
 
 impl CodeConfig {
     pub fn new() -> Self {
         CodeConfig {
+            code_type: Default::default(),
             size: DEFAULT_SIZE,
-            label: None,
         }
-    }
-
-    pub fn size(&self) -> u32 {
-        self.size
-    }
-
-    pub fn set_size(&mut self, size: u32) -> &mut Self {
-        self.size = size;
-        self
-    }
-
-    pub fn label(&self) -> Option<&LabelConfig> {
-        self.label.as_ref()
-    }
-
-    pub fn set_label(&mut self, label: LabelConfig) -> &mut Self {
-        self.label = Some(label);
-        self
     }
 }
 
 impl Default for CodeConfig {
     fn default() -> Self {
-        Self::new()
+        CodeConfig::new()
     }
 }
 
-pub struct LabelConfig {
-    text: String,
-    font_size: u32,
-    line_size: u32,
+#[derive(Clone, ValueEnum, Default)]
+pub enum CodeType {
+    #[default]
+    Itf,
 }
 
-impl LabelConfig {
-    pub fn new(text: &str) -> Self {
-        LabelConfig {
-            text: text.to_owned(),
-            ..Default::default()
-        }
-    }
+impl TryFrom<&str> for CodeType {
+    type Error = String;
 
-    pub fn new_with_size(text: &str, font_size: u32, line_size: u32) -> Self {
-        LabelConfig {
-            text: text.to_owned(),
-            font_size,
-            line_size,
-        }
-    }
-}
-
-impl Default for LabelConfig {
-    fn default() -> Self {
-        Self {
-            text: Default::default(),
-            font_size: DEFAULT_FONT_HEIGHT,
-            line_size: DEFAULT_LINE_HEIGHT,
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.to_lowercase().as_str() {
+            "itf" => Ok(CodeType::Itf),
+            _ => Err("Unknown code format".to_owned()),
         }
     }
 }

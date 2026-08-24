@@ -5,13 +5,13 @@ use std::{
 };
 
 use image::{ImageFormat, RgbaImage};
-use volgacode::{CodeConfig, create_barcode};
+use volgacode::CodeConfig;
 
 #[repr(C)]
 #[derive(Debug)]
 pub struct Code {
+    len: u32,
     data_ptr: *mut c_uchar,
-    len: usize,
     err: *mut c_char,
 }
 
@@ -20,7 +20,7 @@ impl Code {
         let (data_ptr, len, _) = data.into_raw_parts();
         Code {
             data_ptr,
-            len,
+            len: len as u32,
             err: ptr::null_mut(),
         }
     }
@@ -43,11 +43,29 @@ impl From<RgbaImage> for Code {
     }
 }
 
+impl Drop for Code {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.data_ptr.is_null() {
+                drop(Vec::from_raw_parts(
+                    self.data_ptr,
+                    self.len as usize,
+                    self.len as usize,
+                ));
+            }
+            if !self.err.is_null() {
+                drop(CString::from_raw(self.err));
+            }
+        }
+    }
+}
+
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn generate_code(
     data: *const c_char,
     code_type: *const c_char,
-    size: *const c_uint,
+    size: c_uint,
 ) -> *mut Code {
     let code = match get_code(data, code_type, size) {
         Ok(code) => code,
@@ -57,6 +75,7 @@ pub extern "C" fn generate_code(
     Box::into_raw(Box::new(code))
 }
 
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn free_code(code: *mut Code) {
     unsafe {
@@ -64,11 +83,7 @@ pub extern "C" fn free_code(code: *mut Code) {
     }
 }
 
-pub fn get_code(
-    data: *const c_char,
-    code_type: *const c_char,
-    size: *const c_uint,
-) -> Result<Code, Code> {
+fn get_code(data: *const c_char, code_type: *const c_char, size: c_uint) -> Result<Code, Code> {
     if data.is_null() {
         return Err(Code::err("Set empty data"));
     }
@@ -80,18 +95,21 @@ pub fn get_code(
         .try_into()
         .map_err(|err| Code::err(&format!("Code type err: {err}")))?;
 
-    let mut code_config = CodeConfig::new();
+    let mut config = CodeConfig {
+        code_type,
+        ..Default::default()
+    };
 
-    if let Some(size) = decode_raw_u32(size) {
-        code_config.set_size(size);
+    if size != 0 {
+        config.size = size;
     }
 
-    create_barcode(&data, code_type, code_config)
-        .map(|barcode| Code::from(barcode))
+    volgacode::create_barcode(&data, config)
+        .map(Code::from)
         .map_err(|err| Code::err(&format!("Encode err: {err}")))
 }
 
-pub fn image_to_png(image: RgbaImage) -> Result<Vec<u8>, Code> {
+fn image_to_png(image: RgbaImage) -> Result<Vec<u8>, Code> {
     let mut image_buffer = Cursor::new(Vec::new());
 
     image
@@ -100,7 +118,7 @@ pub fn image_to_png(image: RgbaImage) -> Result<Vec<u8>, Code> {
         .map_err(|_| Code::err("Image buffer error"))
 }
 
-pub fn decode_raw_str(raw_str: *const c_char) -> Result<String, Code> {
+fn decode_raw_str(raw_str: *const c_char) -> Result<String, Code> {
     unsafe {
         CStr::from_ptr(raw_str)
             .to_str()
@@ -109,16 +127,33 @@ pub fn decode_raw_str(raw_str: *const c_char) -> Result<String, Code> {
     }
 }
 
-pub fn decode_raw_u32(raw_u32: *const c_uint) -> Option<u32> {
-    if raw_u32.is_null() {
-        return None;
-    }
-    unsafe { Some(raw_u32.read_unaligned()) }
-}
-
-pub fn encode_str_to_raw(string: &str) -> *mut c_char {
+fn encode_str_to_raw(string: &str) -> *mut c_char {
     match CString::new(string) {
         Ok(c_string) => c_string.into_raw(),
         Err(_) => ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn raw_response_structure() {
+        let code = generate_code(
+            "123456".as_ptr() as *const i8,
+            "ITF".as_ptr() as *const i8,
+            20,
+        );
+
+        let data = code.addr() as *const i8;
+
+        let mut len = vec![0i8; 20];
+
+        unsafe {
+            data.copy_to(len.as_mut_ptr(), 20);
+        }
+
+        assert_eq!(len, vec![]);
     }
 }

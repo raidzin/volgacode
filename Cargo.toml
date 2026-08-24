@@ -5,7 +5,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.2.0"
 
 [package]
 name = "volgacode"
@@ -15,8 +15,12 @@ edition = "2024"
 
 [dependencies]
 barcoders = { version = "2.0.0", features = ["image"] }
+clap = { version = "4.6.6", features = ["derive"] }
 image = "0.25.10"
 imageproc = "0.27.0"
 
 [patch.crates-io]
 flate2 = { git = "https://github.com/rust-lang/flate2-rs.git" }
+
+[profile.release]
+codegen-units = 1

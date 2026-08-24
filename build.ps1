@@ -1,0 +1,74 @@
+cargo build --release
+
+# Константы — пути и имена
+$BasePath = ".\target\result"
+$ZipPath  = ".\target\volacode.zip"
+
+$Folder1Name = "volgacodelib_ora"
+$Folder2Name = "volgacodelib"
+$Folder3Name = "volgacode"
+
+# Пути к исходным файлам (замените на реальные пути к вашим файлам)
+# FolderA: 2 файла
+$SourceFileA1  = ".\target\release\volgacodelib_ora.dll"
+$SourceFileA2  = ".\crates\volgacodelib_ora\examples\create_lib.sql"
+
+# FolderB: 3 файла
+$SourceFileB1  = ".\target\release\volgacodelib.dll"
+$SourceFileB2  = ".\crates\volgacodelib\volgacodelib.h"
+$SourceFileB3  = ".\crates\volgacodelib\README.md"
+
+# FolderC: 1 файл
+$SourceFileC1  = ".\target\release\volgacode.exe"
+
+# Удаляем старый ZIP, если есть
+if (Test-Path -Path $BasePath) {
+    Remove-Item -Path $BasePath -Force -Recurse
+}
+
+New-Item -ItemType Directory -Path $BasePath | Out-Null
+
+# Создаём 3 папки внутри базовой
+$Folder1Path = Join-Path -Path $BasePath -ChildPath $Folder1Name
+$Folder2Path = Join-Path -Path $BasePath -ChildPath $Folder2Name
+$Folder3Path = Join-Path -Path $BasePath -ChildPath $Folder3Name
+
+New-Item -ItemType Directory -Path $Folder1Path | Out-Null
+New-Item -ItemType Directory -Path $Folder2Path | Out-Null
+New-Item -ItemType Directory -Path $Folder3Path | Out-Null
+
+# Функция для копирования файла с проверкой существования
+function Copy-SourceFile {
+    param (
+        $SourcePath,
+        $DestPath
+    )
+
+    if (Test-Path -Path $SourcePath) {
+        Copy-Item -Path $SourcePath -Destination $DestPath -Force
+        Write-Host "COPIED: $SourcePath -> $DestPath"
+    }
+    if (-not (Test-Path -Path $SourcePath)) {
+        Write-Host "NOT FOUND: $SourcePath -> $DestPath"
+    }
+}
+
+# Копируем файлы в соответствующие папки
+Copy-SourceFile -SourcePath $SourceFileA1 -DestPath (Join-Path -Path $Folder1Path -ChildPath (Split-Path $SourceFileA1 -Leaf))
+Copy-SourceFile -SourcePath $SourceFileA2 -DestPath (Join-Path -Path $Folder1Path -ChildPath (Split-Path $SourceFileA2 -Leaf))
+
+Copy-SourceFile -SourcePath $SourceFileB1 -DestPath (Join-Path -Path $Folder2Path -ChildPath (Split-Path $SourceFileB1 -Leaf))
+Copy-SourceFile -SourcePath $SourceFileB2 -DestPath (Join-Path -Path $Folder2Path -ChildPath (Split-Path $SourceFileB2 -Leaf))
+Copy-SourceFile -SourcePath $SourceFileB3 -DestPath (Join-Path -Path $Folder2Path -ChildPath (Split-Path $SourceFileB3 -Leaf))
+
+Copy-SourceFile -SourcePath $SourceFileC1 -DestPath (Join-Path -Path $Folder3Path -ChildPath (Split-Path $SourceFileC1 -Leaf))
+
+# Удаляем старый ZIP, если есть
+if (Test-Path -Path $ZipPath) {
+    Remove-Item -Path $ZipPath -Force
+}
+
+# Создаём ZIP-архив из содержимого базовой папки
+Compress-Archive -Path "$BasePath\*" -DestinationPath $ZipPath -Force
+
+Write-Host "Created: $ZipPath"

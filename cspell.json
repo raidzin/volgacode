@@ -6,6 +6,9 @@
     "imageproc",
     "flate",
     "cdylib",
-    "volgacode"
+    "volgacode",
+    "Volgacodelib",
+    "OCIEXTPROC",
+    "ociepgoe"
   ]
 }
