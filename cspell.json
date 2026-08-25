@@ -9,6 +9,13 @@
     "volgacode",
     "Volgacodelib",
     "OCIEXTPROC",
-    "ociepgoe"
+    "ociepgoe",
+    "ociextp",
+    "nonoverlapping",
+    "ociepmsg",
+    "ociepacm",
+    "bindgen",
+    "SQLCS",
+    "miri"
   ]
 }

@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "volgacodelib"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cbindgen",
  "image",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "volgacodelib_ora"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bindgen",
  "file-editor",

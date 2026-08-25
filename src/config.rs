@@ -1,6 +1,6 @@
 use clap::ValueEnum;
 
-const DEFAULT_SIZE: u32 = 50;
+pub const DEFAULT_CODE_SIZE: u32 = 50;
 
 pub struct CodeConfig {
     pub code_type: CodeType,
@@ -11,7 +11,7 @@ impl CodeConfig {
     pub fn new() -> Self {
         CodeConfig {
             code_type: Default::default(),
-            size: DEFAULT_SIZE,
+            size: DEFAULT_CODE_SIZE,
         }
     }
 }
@@ -28,13 +28,17 @@ pub enum CodeType {
     Itf,
 }
 
-impl TryFrom<&str> for CodeType {
-    type Error = String;
+impl<'a> TryFrom<&'a str> for CodeType {
+    type Error = TryIntoCodeTypeError<'a>;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn try_from(value: &'a str) -> Result<Self, Self::Error> {
         match value.to_lowercase().as_str() {
             "itf" => Ok(CodeType::Itf),
-            _ => Err("Unknown code format".to_owned()),
+            _ => Err(TryIntoCodeTypeError::UnknownCodeType(value)),
         }
     }
+}
+
+pub enum TryIntoCodeTypeError<'a> {
+    UnknownCodeType(&'a str),
 }

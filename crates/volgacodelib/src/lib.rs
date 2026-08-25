@@ -1,11 +1,59 @@
 use std::{
     ffi::{CStr, CString, c_char, c_uchar, c_uint},
-    io::Cursor,
     ptr,
+    str::Utf8Error,
 };
 
-use image::{ImageFormat, RgbaImage};
-use volgacode::CodeConfig;
+use volgacode::{CodeConfig, TryIntoCodeTypeError, VolgaCodeError};
+
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[unsafe(no_mangle)]
+pub extern "C" fn generate_code(
+    data: *const c_char,
+    code_type: *const c_char,
+    size: c_uint,
+) -> *mut Code {
+    let code = _generate_code(data, code_type, size).unwrap_or_else(Code::from);
+
+    Box::into_raw(Box::new(code))
+}
+
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[unsafe(no_mangle)]
+pub extern "C" fn free_code(code: *mut Code) {
+    unsafe {
+        if !code.is_null() {
+            drop(Box::from_raw(code));
+        }
+    }
+}
+
+fn _generate_code<'a>(
+    data: *const c_char,
+    code_type: *const c_char,
+    size: c_uint,
+) -> Result<Code, CodeGenerationError<'a>> {
+    if data.is_null() {
+        return Err(CodeGenerationError::NoDataError);
+    }
+
+    let data = unsafe { CStr::from_ptr(data).to_str()? };
+
+    let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
+
+    let mut config = CodeConfig {
+        code_type,
+        ..Default::default()
+    };
+
+    if size != 0 {
+        config.size = size;
+    }
+
+    volgacode::convert_to_image(volgacode::create_barcode(&data, config)?)
+        .map(Code::new)
+        .map_err(CodeGenerationError::from)
+}
 
 #[repr(C)]
 #[derive(Debug)]
@@ -16,29 +64,21 @@ pub struct Code {
 }
 
 impl Code {
-    fn new(data: Vec<u8>) -> Self {
-        let (data_ptr, len, _) = data.into_raw_parts();
+    fn new(data: Box<[u8]>) -> Self {
         Code {
-            data_ptr,
-            len: len as u32,
+            len: data.len() as u32,
+            data_ptr: Box::into_raw(data) as *mut u8,
             err: ptr::null_mut(),
-        }
-    }
-
-    fn err(message: &str) -> Self {
-        Code {
-            data_ptr: ptr::null_mut(),
-            len: 0,
-            err: encode_str_to_raw(message),
         }
     }
 }
 
-impl From<RgbaImage> for Code {
-    fn from(value: RgbaImage) -> Self {
-        match image_to_png(value) {
-            Ok(code_bytes) => Code::new(code_bytes),
-            Err(err_code) => err_code,
+impl<'a> From<CodeGenerationError<'a>> for Code {
+    fn from(err: CodeGenerationError<'a>) -> Self {
+        Code {
+            data_ptr: ptr::null_mut(),
+            len: 0,
+            err: encode_str_to_raw(err.text()),
         }
     }
 }
@@ -60,74 +100,52 @@ impl Drop for Code {
     }
 }
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-#[unsafe(no_mangle)]
-pub extern "C" fn generate_code(
-    data: *const c_char,
-    code_type: *const c_char,
-    size: c_uint,
-) -> *mut Code {
-    let code = match get_code(data, code_type, size) {
-        Ok(code) => code,
-        Err(code) => code,
-    };
-
-    Box::into_raw(Box::new(code))
+pub enum CodeGenerationError<'a> {
+    NoDataError,
+    UnknownCodeType(&'a str),
+    Generation(String),
+    ConvertToPng,
+    Utf8Error(Utf8Error),
 }
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-#[unsafe(no_mangle)]
-pub extern "C" fn free_code(code: *mut Code) {
-    unsafe {
-        drop(Box::from_raw(code));
+impl<'a> CodeGenerationError<'a> {
+    pub fn text(&self) -> String {
+        match self {
+            CodeGenerationError::NoDataError => "No data provided".to_string(),
+            CodeGenerationError::UnknownCodeType(code_type) => {
+                format!("Unknown code_type: {code_type}")
+            }
+            CodeGenerationError::Generation(err) => format!("Generation err: {err}"),
+            CodeGenerationError::ConvertToPng => "Cant convert to png".to_string(),
+            CodeGenerationError::Utf8Error(err) => format!("Utf-8 err: {err}"),
+        }
     }
 }
 
-fn get_code(data: *const c_char, code_type: *const c_char, size: c_uint) -> Result<Code, Code> {
-    if data.is_null() {
-        return Err(Code::err("Set empty data"));
-    }
-    let data = decode_raw_str(data)?;
-
-    let code_type = decode_raw_str(code_type)?;
-    let code_type = code_type
-        .as_str()
-        .try_into()
-        .map_err(|err| Code::err(&format!("Code type err: {err}")))?;
-
-    let mut config = CodeConfig {
-        code_type,
-        ..Default::default()
-    };
-
-    if size != 0 {
-        config.size = size;
-    }
-
-    volgacode::create_barcode(&data, config)
-        .map(Code::from)
-        .map_err(|err| Code::err(&format!("Encode err: {err}")))
-}
-
-fn image_to_png(image: RgbaImage) -> Result<Vec<u8>, Code> {
-    let mut image_buffer = Cursor::new(Vec::new());
-
-    image
-        .write_to(&mut image_buffer, ImageFormat::Png)
-        .map(|_| image_buffer.into_inner())
-        .map_err(|_| Code::err("Image buffer error"))
-}
-
-fn decode_raw_str(raw_str: *const c_char) -> Result<String, Code> {
-    unsafe {
-        CStr::from_ptr(raw_str)
-            .to_str()
-            .map(|str| str.to_string())
-            .map_err(|err| Code::err(&format!("Decode err: {err}")))
+impl<'a> From<Utf8Error> for CodeGenerationError<'a> {
+    fn from(value: Utf8Error) -> Self {
+        Self::Utf8Error(value)
     }
 }
 
-fn encode_str_to_raw(string: &str) -> *mut c_char {
+impl<'a> From<TryIntoCodeTypeError<'a>> for CodeGenerationError<'a> {
+    fn from(value: TryIntoCodeTypeError<'a>) -> Self {
+        match value {
+            TryIntoCodeTypeError::UnknownCodeType(code_type) => Self::UnknownCodeType(code_type),
+        }
+    }
+}
+
+impl<'a> From<VolgaCodeError> for CodeGenerationError<'a> {
+    fn from(value: VolgaCodeError) -> Self {
+        match value {
+            VolgaCodeError::Generator(err) => CodeGenerationError::Generation(format!("{err}")),
+            VolgaCodeError::ConvertToPng => CodeGenerationError::ConvertToPng,
+        }
+    }
+}
+
+fn encode_str_to_raw(string: String) -> *mut c_char {
     match CString::new(string) {
         Ok(c_string) => c_string.into_raw(),
         Err(_) => ptr::null_mut(),
@@ -136,24 +154,59 @@ fn encode_str_to_raw(string: &str) -> *mut c_char {
 
 #[cfg(test)]
 mod test {
+    use std::alloc::{self, Layout};
+
+    use volgacode::CodeType;
+
     use super::*;
 
     #[test]
-    fn raw_response_structure() {
+    fn correct_data() {
+        let data = "123456\0";
+        let correct_data = get_correct_bytes(data);
+
         let code = generate_code(
-            "123456".as_ptr() as *const i8,
-            "ITF".as_ptr() as *const i8,
+            data.as_ptr() as *const i8,
+            "ITF\0".as_ptr() as *const i8,
             20,
         );
 
-        let data = code.addr() as *const i8;
+        let data_from_code = unsafe { image_from_ptr((*code).data_ptr, (*code).len as usize) };
 
-        let mut len = vec![0i8; 20];
+        assert_eq!(correct_data, data_from_code);
 
+        free_code(code);
+    }
+
+    #[test]
+    fn null_pointers() {
+        let code = generate_code(ptr::null(), ptr::null(), 20);
+
+        free_code(code);
+    }
+
+    unsafe fn image_from_ptr(vec_ptr: *const u8, len: usize) -> Box<[u8]> {
         unsafe {
-            data.copy_to(len.as_mut_ptr(), 20);
-        }
+            let data = alloc::alloc(Layout::array::<u8>(len).unwrap());
+            ptr::copy(vec_ptr, data, len);
 
-        assert_eq!(len, vec![]);
+            Vec::from_raw_parts(data, len, len).into_boxed_slice()
+        }
+    }
+
+    fn get_correct_bytes(data: &str) -> Box<[u8]> {
+        volgacode::create_barcode(
+            &data,
+            CodeConfig {
+                code_type: CodeType::Itf,
+                size: 20,
+            },
+        )
+        .map(|image| volgacode::convert_to_image(image))
+        .inspect_err(|err| {
+            dbg!(err);
+        })
+        .unwrap()
+        .unwrap()
     }
 }

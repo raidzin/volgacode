@@ -2,7 +2,7 @@
 name = "volgacodelib_ora"
 edition.workspace = true
 version.workspace = true
-links = "oci"
+links = "ociextp"
 
 [lib]
 crate-type = ['cdylib']
