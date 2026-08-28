@@ -11,6 +11,12 @@ crate-type = ['cdylib']
 image = "0.25.10"
 volgacode = { path = "../.." }
 
+[dev-dependencies]
+mock_ociextp = { path = "../mock_ociextp" }
+
 [build-dependencies]
 bindgen = "0.72.1"
 file-editor = "0.2.0"
+
+[features]
+skip-link = []

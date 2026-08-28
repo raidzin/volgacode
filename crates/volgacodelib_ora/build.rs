@@ -36,6 +36,8 @@ fn main() {
         })
         .expect("Cant edit target file");
 
-    println!("cargo:rustc-link-search=native={OCI_LIB_PATH}");
-    println!("cargo:rustc-link-lib=dylib=oci");
+    if env::var("CARGO_FEATURE_SKIP_LINK").is_err() {
+        println!("cargo:rustc-link-search=native={OCI_LIB_PATH}");
+        println!("cargo:rustc-link-lib=dylib=oci");
+    }
 }

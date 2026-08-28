@@ -1,0 +1,11 @@
+[package]
+name = "mock_ociextp"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[build-dependencies]
+bindgen = "0.72.1"
+file-editor = "0.2.0"

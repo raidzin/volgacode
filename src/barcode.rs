@@ -1,27 +1,19 @@
 use barcoders::sym::tf::TF;
 
-use crate::{CodeGenerator, VolgaCodeError, config::CodeConfig};
+use crate::{CodeGenerator, VolgaCodeError};
 
-pub struct ItfBarcode<'a> {
-    data: &'a str,
-    config: CodeConfig,
-}
+pub struct ItfBarcode;
 
-impl<'a> ItfBarcode<'a> {
-    pub fn new(data: &'a str, config: CodeConfig) -> Self {
-        ItfBarcode { data, config }
+impl ItfBarcode {
+    pub fn new() -> Self {
+        ItfBarcode
     }
 }
 
-impl<'a> CodeGenerator for ItfBarcode<'a> {
-    fn generate(&self) -> Result<Vec<u8>, VolgaCodeError> {
-        let barcode = TF::interleaved(self.data)?;
-        let encoded = barcode.encode();
-
-        Ok(encoded)
-    }
-
-    fn config(&self) -> &CodeConfig {
-        &self.config
+impl<'a> CodeGenerator<'a> for ItfBarcode {
+    fn generate(&self, data: &str) -> Result<Vec<u8>, VolgaCodeError> {
+        TF::interleaved(data)
+            .map(|barcode| barcode.encode())
+            .map_err(Into::into)
     }
 }

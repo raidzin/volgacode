@@ -1,7 +1,9 @@
+#[cfg(feature = "cli")]
 use clap::ValueEnum;
 
 pub const DEFAULT_CODE_SIZE: u32 = 50;
 
+#[derive(Debug)]
 pub struct CodeConfig {
     pub code_type: CodeType,
     pub size: u32,
@@ -22,7 +24,8 @@ impl Default for CodeConfig {
     }
 }
 
-#[derive(Clone, ValueEnum, Default)]
+#[derive(Clone, Default, Debug, strum::Display)]
+#[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum CodeType {
     #[default]
     Itf,

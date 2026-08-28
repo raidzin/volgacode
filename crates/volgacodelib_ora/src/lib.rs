@@ -73,10 +73,9 @@ fn _generate_code<'a>(
         },
     };
 
-    let image = volgacode::create_barcode(data, config)
-        .and_then(|code| volgacode::convert_to_image(code))?;
-
-    write_to_blob(&image, generated_code)
+    volgacode::DataCode::new(data, &config)
+        .generate_bytes()
+        .map(|image_bytes| write_to_blob(image_bytes, generated_code, ora_context))?
 }
 
 /// Initiate oracle environment for OCI
@@ -97,19 +96,31 @@ fn init_ora_env<'a>(ora_context: *mut OCIExtProcContext) -> Result<(), Generatio
 }
 
 /// Write binary data to oracle blob by locator
-fn write_to_blob<'a, 'b>(
-    data: &'a [u8],
+fn write_to_blob<'a>(
+    data: Box<[u8]>,
     blob_locator: *mut OCILobLocator,
-) -> Result<(), GenerationError<'b>> {
+    ora_context: *mut OCIExtProcContext,
+) -> Result<(), GenerationError<'a>> {
+    let mut len = data.len() as u32;
+    let data_ptr = Box::into_raw(data);
+    let ora_ptr = unsafe {
+        let ora_ptr = ora_bind::ociepacm(ora_context, len as usize) as *mut u8;
+        ptr::copy(data_ptr as *mut u8, ora_ptr, len as usize);
+
+        drop(Box::from_raw(data_ptr));
+
+        ora_ptr
+    };
+
     unsafe {
         if ora_bind::OCILobWrite(
             ptr::null_mut(),
             ptr::null_mut(),
             blob_locator,
-            data.len() as *mut c_uint,
+            &mut len as *mut u32,
             1,
-            data.as_ptr() as *mut c_void,
-            data.len() as c_uint,
+            ora_ptr as *mut c_void,
+            len as c_uint,
             OCI_ONE_PIECE as c_uchar,
             ptr::null_mut(),
             None,
@@ -130,7 +141,7 @@ enum GenerationError<'a> {
     NonUtf8(Utf8Error),
     UnknownCodeType(&'a str),
     GenerateCode(String),
-    ConvertToPng,
+    ImageError(ImageError),
     WriteToBlob,
 }
 
@@ -147,7 +158,7 @@ impl<'a> GenerationError<'a> {
                 format!("Unknown code_type: {code_type}")
             }
             GenerationError::GenerateCode(err) => format!("Cant generate code: {err}"),
-            GenerationError::ConvertToPng => "Cant convert code to png".to_owned(),
+            GenerationError::ImageError(err) => format!("Image error: {err}"),
             GenerationError::WriteToBlob => "Cant write to BLOB".to_owned(),
         }
     }
@@ -174,7 +185,7 @@ impl<'a> From<volgacode::VolgaCodeError> for GenerationError<'a> {
     fn from(error: volgacode::VolgaCodeError) -> Self {
         match error {
             volgacode::VolgaCodeError::Generator(err) => Self::GenerateCode(format!("{err}")),
-            volgacode::VolgaCodeError::ConvertToPng => Self::ConvertToPng,
+            volgacode::VolgaCodeError::ConvertToPng(err) => Self::ImageError(err),
         }
     }
 }
@@ -188,7 +199,64 @@ impl<'a> From<TryIntoCodeTypeError<'a>> for GenerationError<'a> {
 }
 
 impl<'a> From<ImageError> for GenerationError<'a> {
-    fn from(_: ImageError) -> Self {
-        Self::ConvertToPng
+    fn from(value: ImageError) -> Self {
+        Self::ImageError(value)
+    }
+}
+
+#[cfg(test)]
+mod test {
+
+    use std::slice;
+
+    use mock_ociextp::{self, InOutRaw, OCIExtProcContext, OCILobLocator};
+    use volgacode::{CodeConfig, CodeType, DataCode};
+
+    use crate::ora_bind::OCIEXTPROC_SUCCESS;
+
+    #[test]
+    fn test() {
+        let context = OCIExtProcContext::into_raw(OCIExtProcContext::new());
+        let lob_locator = OCILobLocator::into_raw(OCILobLocator::new());
+
+        let code = "12345677654321\0";
+
+        let correct_code = get_correct_bytes(code);
+
+        let generation_result = super::generate_code(
+            context.cast(),
+            code.as_ptr().cast(),
+            1,
+            "ITF\0".as_ptr().cast(),
+            1,
+            20,
+            lob_locator.cast(),
+        );
+
+        assert_eq!(generation_result, OCIEXTPROC_SUCCESS);
+
+        let _ = OCIExtProcContext::from_raw(context);
+        let lob_locator = OCILobLocator::from_raw(lob_locator);
+
+        let (saved_ptr, saved_size) = lob_locator.inner();
+
+        unsafe {
+            assert_eq!(
+                correct_code.as_ref(),
+                slice::from_raw_parts(saved_ptr, saved_size)
+            );
+        }
+    }
+
+    fn get_correct_bytes(data: &str) -> Box<[u8]> {
+        DataCode::new(
+            data,
+            &CodeConfig {
+                code_type: CodeType::Itf,
+                size: 20,
+            },
+        )
+        .generate_bytes()
+        .unwrap()
     }
 }

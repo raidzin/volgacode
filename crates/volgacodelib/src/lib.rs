@@ -1,12 +1,13 @@
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use std::{
     ffi::{CStr, CString, c_char, c_uchar, c_uint},
     ptr,
     str::Utf8Error,
 };
 
-use volgacode::{CodeConfig, TryIntoCodeTypeError, VolgaCodeError};
+use volgacode::{CodeConfig, DEFAULT_CODE_SIZE, DataCode, TryIntoCodeTypeError, VolgaCodeError};
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn generate_code(
     data: *const c_char,
@@ -18,7 +19,6 @@ pub extern "C" fn generate_code(
     Box::into_raw(Box::new(code))
 }
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn free_code(code: *mut Code) {
     unsafe {
@@ -41,16 +41,13 @@ fn _generate_code<'a>(
 
     let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
 
-    let mut config = CodeConfig {
+    let config = CodeConfig {
         code_type,
-        ..Default::default()
+        size: if size != 0 { size } else { DEFAULT_CODE_SIZE },
     };
 
-    if size != 0 {
-        config.size = size;
-    }
-
-    volgacode::convert_to_image(volgacode::create_barcode(&data, config)?)
+    DataCode::new(data, &config)
+        .generate_bytes()
         .map(Code::new)
         .map_err(CodeGenerationError::from)
 }
@@ -104,7 +101,7 @@ pub enum CodeGenerationError<'a> {
     NoDataError,
     UnknownCodeType(&'a str),
     Generation(String),
-    ConvertToPng,
+    ImageError(image::ImageError),
     Utf8Error(Utf8Error),
 }
 
@@ -116,7 +113,7 @@ impl<'a> CodeGenerationError<'a> {
                 format!("Unknown code_type: {code_type}")
             }
             CodeGenerationError::Generation(err) => format!("Generation err: {err}"),
-            CodeGenerationError::ConvertToPng => "Cant convert to png".to_string(),
+            CodeGenerationError::ImageError(err) => format!("Image error: {err}"),
             CodeGenerationError::Utf8Error(err) => format!("Utf-8 err: {err}"),
         }
     }
@@ -140,7 +137,7 @@ impl<'a> From<VolgaCodeError> for CodeGenerationError<'a> {
     fn from(value: VolgaCodeError) -> Self {
         match value {
             VolgaCodeError::Generator(err) => CodeGenerationError::Generation(format!("{err}")),
-            VolgaCodeError::ConvertToPng => CodeGenerationError::ConvertToPng,
+            VolgaCodeError::ConvertToPng(err) => CodeGenerationError::ImageError(err),
         }
     }
 }
@@ -182,6 +179,44 @@ mod test {
     fn null_pointers() {
         let code = generate_code(ptr::null(), ptr::null(), 20);
 
+        let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
+
+        assert_eq!(error, "No data provided");
+
+        free_code(code);
+    }
+
+    #[test]
+    fn incorrect_code() {
+        let data = b"03\x99\t345\0";
+
+        let code = generate_code(
+            data.as_ptr() as *const i8,
+            "ITF\0".as_ptr() as *const i8,
+            20,
+        );
+
+        let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
+
+        assert!(error.contains("Utf-8 err:"));
+
+        free_code(code);
+    }
+
+    #[test]
+    fn incorrect_code_type() {
+        let data = b"034345\0";
+
+        let code = generate_code(
+            data.as_ptr() as *const i8,
+            "ITF_F\0".as_ptr() as *const i8,
+            20,
+        );
+
+        let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
+
+        assert_eq!(error, "Unknown code_type: ITF_F");
+
         free_code(code);
     }
 
@@ -195,18 +230,14 @@ mod test {
     }
 
     fn get_correct_bytes(data: &str) -> Box<[u8]> {
-        volgacode::create_barcode(
-            &data,
-            CodeConfig {
+        DataCode::new(
+            data,
+            &CodeConfig {
                 code_type: CodeType::Itf,
                 size: 20,
             },
         )
-        .map(|image| volgacode::convert_to_image(image))
-        .inspect_err(|err| {
-            dbg!(err);
-        })
-        .unwrap()
+        .generate_bytes()
         .unwrap()
     }
 }

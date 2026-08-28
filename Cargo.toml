@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/*", "."]
-default-members = ["crates/*", "."]
+default-members = [".", "crates/volgacodelib", "crates/volgacodelib_ora"]
 resolver = "3"
 
 [workspace.package]
@@ -9,18 +9,28 @@ version = "0.3.0"
 
 [package]
 name = "volgacode"
-version = "0.1.0"
-edition = "2024"
-
+version.workspace = true
+edition.workspace = true
+default-run = "volgacodecli"
 
 [dependencies]
 barcoders = { version = "2.0.0", features = ["image"] }
-clap = { version = "4.6.6", features = ["derive"] }
 image = "0.25.10"
 imageproc = "0.27.0"
+strum = { version = "0.28.0", features = ["derive"] }
+rayon = { version = "1.12.0" }
+clap = { version = "4.6.6", features = ["derive"], optional = true }
 
 [patch.crates-io]
 flate2 = { git = "https://github.com/rust-lang/flate2-rs.git" }
 
 [profile.release]
 codegen-units = 1
+lto = true
+
+[features]
+cli = ["dep:clap"]
+
+[[bin]]
+name = "volgacodecli"
+required-features = ["cli"]

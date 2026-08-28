@@ -16,6 +16,23 @@
     "ociepacm",
     "bindgen",
     "SQLCS",
-    "miri"
+    "miri",
+    "svchp",
+    "errhp",
+    "locp",
+    "amtp",
+    "bufp",
+    "buflen",
+    "ctxp",
+    "cbfp",
+    "csfrm",
+    "csid",
+    "envh",
+    "svch",
+    "errh",
+    "oratext"
+  ],
+  "userWords": [
+    "image_generator.receiver.lock()"
   ]
 }

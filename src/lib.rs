@@ -3,42 +3,69 @@ mod config;
 
 use std::fmt::Display;
 use std::io::Cursor;
+use std::path::PathBuf;
 
 use barcoders::generators::image::Image;
 use image::{ImageError, ImageFormat, RgbaImage};
 
+use crate::barcode::ItfBarcode;
 pub use crate::config::CodeType;
 pub use crate::config::{CodeConfig, DEFAULT_CODE_SIZE, TryIntoCodeTypeError};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
 
-pub fn create_barcode(data: &str, code_config: CodeConfig) -> Result<RgbaImage, VolgaCodeError> {
-    match code_config.code_type {
-        CodeType::Itf => {
-            let generator = barcode::ItfBarcode::new(data.trim_matches(TRIM_SYMBOLS), code_config);
-            generator.generate_image()
+pub struct DataCode<'a> {
+    data: &'a str,
+    code_config: &'a CodeConfig,
+    generator: Box<dyn CodeGenerator<'static>>,
+}
+
+impl<'a> DataCode<'a> {
+    pub fn new(data: &'a str, code_config: &'a CodeConfig) -> Self {
+        let generator = match code_config.code_type {
+            CodeType::Itf => Box::new(ItfBarcode::new()),
+        };
+
+        Self {
+            data: data.trim_matches(TRIM_SYMBOLS),
+            code_config,
+            generator,
         }
+    }
+
+    pub fn generate_rgba(&self) -> Result<RgbaImage, VolgaCodeError> {
+        self.generator
+            .generate_image(self.data, self.code_config.size)
+    }
+
+    pub fn generate_bytes(&self) -> Result<Box<[u8]>, VolgaCodeError> {
+        let image = self.generate_rgba()?;
+        let mut image_buffer = Cursor::new(Vec::new());
+
+        image
+            .write_to(&mut image_buffer, ImageFormat::Png)
+            .map(|_| image_buffer.into_inner().into_boxed_slice())
+            .map_err(Into::into)
+    }
+
+    pub fn generate_and_save(&self, file: PathBuf) -> Result<(), VolgaCodeError> {
+        self.generate_rgba()?.save(file).map_err(Into::into)
+    }
+
+    pub fn generate_name(&self) -> String {
+        let prefix = format!("{}_code", self.code_config.code_type).to_lowercase();
+
+        format!("{prefix}_{}.png", self.data)
     }
 }
 
-pub fn convert_to_image(image: RgbaImage) -> Result<Box<[u8]>, VolgaCodeError> {
-    let mut image_buffer = Cursor::new(Vec::new());
+trait CodeGenerator<'a> {
+    fn generate(&self, data: &str) -> Result<Vec<u8>, VolgaCodeError>;
 
-    image
-        .write_to(&mut image_buffer, ImageFormat::Png)
-        .map(|_| image_buffer.into_inner().into_boxed_slice())
-        .map_err(|err| err.into())
-}
+    fn generate_image(&self, data: &str, size: u32) -> Result<RgbaImage, VolgaCodeError> {
+        let encoded = self.generate(data)?;
 
-trait CodeGenerator {
-    fn generate(&self) -> Result<Vec<u8>, VolgaCodeError>;
-
-    fn config(&self) -> &CodeConfig;
-
-    fn generate_image(&self) -> Result<RgbaImage, VolgaCodeError> {
-        let encoded = self.generate()?;
-
-        let image = Image::png(self.config().size);
+        let image = Image::png(size);
         let image_buffer = image.generate_buffer(encoded)?;
 
         Ok(image_buffer)
@@ -48,7 +75,7 @@ trait CodeGenerator {
 #[derive(Debug)]
 pub enum VolgaCodeError {
     Generator(barcoders::error::Error),
-    ConvertToPng,
+    ConvertToPng(ImageError),
 }
 
 impl From<barcoders::error::Error> for VolgaCodeError {
@@ -58,13 +85,43 @@ impl From<barcoders::error::Error> for VolgaCodeError {
 }
 
 impl From<ImageError> for VolgaCodeError {
-    fn from(_: ImageError) -> Self {
-        Self::ConvertToPng
+    fn from(value: ImageError) -> Self {
+        Self::ConvertToPng(value)
     }
 }
 
 impl Display for VolgaCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            VolgaCodeError::Generator(err) => write!(f, "Generation error: {err:?}"),
+            VolgaCodeError::ConvertToPng(err) => write!(f, "Image error: {err}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn correct_png_generation() {
+        let config = CodeConfig::default();
+        let code = DataCode::new("12345678", &config);
+
+        let data = code.generate_bytes().unwrap();
+
+        assert!(image::load_from_memory_with_format(data.as_ref(), ImageFormat::Png).is_ok())
+    }
+
+    #[test]
+    fn incorrect_itf_code() {
+        let config = CodeConfig::default();
+        let code = DataCode::new("1234e56fe78", &config);
+
+        match code.generate_bytes() {
+            Ok(_) => assert!(false),
+            Err(VolgaCodeError::Generator(_)) => {}
+            Err(_) => assert!(false),
+        }
     }
 }
