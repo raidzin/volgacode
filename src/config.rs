@@ -1,34 +1,70 @@
+use std::str::FromStr;
+
 #[cfg(feature = "cli")]
 use clap::ValueEnum;
 
-pub const DEFAULT_CODE_SIZE: u32 = 50;
-
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct CodeConfig {
     pub code_type: CodeType,
-    pub size: u32,
+    pub size: CodeSize,
 }
 
 impl CodeConfig {
     pub fn new() -> Self {
-        CodeConfig {
-            code_type: Default::default(),
-            size: DEFAULT_CODE_SIZE,
-        }
-    }
-}
-
-impl Default for CodeConfig {
-    fn default() -> Self {
-        CodeConfig::new()
+        Default::default()
     }
 }
 
 #[derive(Clone, Default, Debug, strum::Display)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum CodeType {
+    /// ITF barcode
     #[default]
     Itf,
+}
+
+impl CodeType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CodeType::Itf => "itf",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CodeSize(u32);
+
+impl CodeSize {
+    const DEFAULT_CODE_SIZE: u32 = 50;
+}
+
+impl Into<u32> for CodeSize {
+    fn into(self) -> u32 {
+        self.0
+    }
+}
+
+#[cfg(feature = "cli")]
+impl FromStr for CodeSize {
+    type Err = <u32 as FromStr>::Err;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self(s.parse()?))
+    }
+}
+
+impl TryFrom<&str> for CodeSize {
+    type Error = <u32 as FromStr>::Err;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        Ok(Self(value.parse()?))
+    }
+}
+
+impl Default for CodeSize {
+    fn default() -> Self {
+        Self(Self::DEFAULT_CODE_SIZE)
+    }
 }
 
 impl<'a> TryFrom<&'a str> for CodeType {

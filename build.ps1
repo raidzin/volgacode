@@ -1,4 +1,4 @@
-cargo build --release
+cargo build --release --features cli
 
 # Константы — пути и имена
 $BasePath = ".\target\result"
@@ -19,9 +19,9 @@ $SourceFileB2  = ".\crates\volgacodelib\volgacodelib.h"
 $SourceFileB3  = ".\crates\volgacodelib\README.md"
 
 # FolderC: 1 файл
-$SourceFileC1  = ".\target\release\volgacode.exe"
+$SourceFileC1  = ".\target\release\volgacodecli.exe"
 
-# Удаляем старый ZIP, если есть
+# Удаляем старую папку, если есть
 if (Test-Path -Path $BasePath) {
     Remove-Item -Path $BasePath -Force -Recurse
 }

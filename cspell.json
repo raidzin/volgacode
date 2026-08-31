@@ -30,7 +30,10 @@
     "envh",
     "svch",
     "errh",
-    "oratext"
+    "oratext",
+    "volgacodecli",
+    "Goncharuk",
+    "Alexey"
   ],
   "userWords": [
     "image_generator.receiver.lock()"

@@ -3,14 +3,13 @@ mod config;
 
 use std::fmt::Display;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::Path;
 
 use barcoders::generators::image::Image;
 use image::{ImageError, ImageFormat, RgbaImage};
 
 use crate::barcode::ItfBarcode;
-pub use crate::config::CodeType;
-pub use crate::config::{CodeConfig, DEFAULT_CODE_SIZE, TryIntoCodeTypeError};
+pub use crate::config::{CodeConfig, CodeSize, CodeType, TryIntoCodeTypeError};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
 
@@ -48,7 +47,7 @@ impl<'a> DataCode<'a> {
             .map_err(Into::into)
     }
 
-    pub fn generate_and_save(&self, file: PathBuf) -> Result<(), VolgaCodeError> {
+    pub fn generate_and_save<PathT: AsRef<Path>>(&self, file: PathT) -> Result<(), VolgaCodeError> {
         self.generate_rgba()?.save(file).map_err(Into::into)
     }
 
@@ -62,10 +61,10 @@ impl<'a> DataCode<'a> {
 trait CodeGenerator<'a> {
     fn generate(&self, data: &str) -> Result<Vec<u8>, VolgaCodeError>;
 
-    fn generate_image(&self, data: &str, size: u32) -> Result<RgbaImage, VolgaCodeError> {
+    fn generate_image(&self, data: &str, size: CodeSize) -> Result<RgbaImage, VolgaCodeError> {
         let encoded = self.generate(data)?;
 
-        let image = Image::png(size);
+        let image = Image::png(size.into());
         let image_buffer = image.generate_buffer(encoded)?;
 
         Ok(image_buffer)
