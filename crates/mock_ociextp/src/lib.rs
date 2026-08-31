@@ -1,3 +1,4 @@
+#![allow(clippy::missing_safety_doc)]
 mod ora_bind;
 
 use crate::ora_bind::{
@@ -28,14 +29,14 @@ pub extern "C" fn ociepgoe(
 
 /// Allocate mem in context
 #[unsafe(no_mangle)]
-pub extern "C" fn ociepacm(context: *mut OCIExtProcContext, amount: usize) -> *mut c_void {
+pub unsafe extern "C" fn ociepacm(context: *mut OCIExtProcContext, amount: usize) -> *mut c_void {
     let context = unsafe { &mut *context };
 
     context.alloc(amount) as *mut c_void
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn OCILobWrite(
+pub unsafe extern "C" fn OCILobWrite(
     _svchp: *mut OCISvcCtx,
     _errhp: *mut OCIError,
     locp: *mut OCILobLocator,
@@ -97,6 +98,12 @@ impl OCIExtProcContext {
     }
 }
 
+impl Default for OCIExtProcContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for OCIExtProcContext {
     fn drop(&mut self) {
         for (&data_ptr, &amount) in self.located_mem.iter() {
@@ -151,10 +158,18 @@ impl OCILobLocator {
     }
 }
 
+impl Default for OCILobLocator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for OCILobLocator {
     fn drop(&mut self) {
-        unsafe {
-            Vec::from_raw_parts(self.inner_ptr, self.len, self.len);
+        if !self.inner_ptr.is_null() {
+            unsafe {
+                Vec::from_raw_parts(self.inner_ptr, self.len, self.len);
+            }
         }
     }
 }
@@ -164,7 +179,7 @@ pub trait InOutRaw<T> {
         Box::into_raw(Box::new(inner))
     }
 
-    fn from_raw(self_ptr: *mut T) -> T {
+    unsafe fn from_raw(self_ptr: *mut T) -> T {
         unsafe { *Box::from_raw(self_ptr) }
     }
 }
@@ -172,16 +187,31 @@ pub trait InOutRaw<T> {
 impl<T> InOutRaw<T> for OCIExtProcContext {}
 impl<T> InOutRaw<T> for OCILobLocator {}
 
-#[cfg(test)]
-#[cfg(miri)]
+#[cfg(all(test, miri))]
 mod test {
     use super::*;
+
+    trait AsMutPtr {
+        fn as_mut_ptr(&mut self) -> *mut Self {
+            self as *mut Self
+        }
+    }
+
+    impl AsMutPtr for OCIExtProcContext {}
+    impl AsMutPtr for OCILobLocator {}
 
     #[test]
     fn correct_deallocation() {
         let mut context = OCIExtProcContext::new();
 
-        ociepacm(&mut context as *mut OCIExtProcContext, 15);
-        ociepacm(&mut context as *mut OCIExtProcContext, 42);
+        unsafe {
+            ociepacm(context.as_mut_ptr(), 15);
+            ociepacm(context.as_mut_ptr(), 42);
+        }
+    }
+
+    #[test]
+    fn drop_empty_lob_locator() {
+        let _lob_locator = OCILobLocator::new();
     }
 }

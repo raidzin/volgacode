@@ -19,4 +19,4 @@ bindgen = "0.72.1"
 file-editor = "0.2.0"
 
 [features]
-skip-link = []
+test = []

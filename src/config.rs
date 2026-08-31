@@ -38,9 +38,19 @@ impl CodeSize {
     const DEFAULT_CODE_SIZE: u32 = 50;
 }
 
-impl Into<u32> for CodeSize {
-    fn into(self) -> u32 {
-        self.0
+impl From<CodeSize> for u32 {
+    fn from(val: CodeSize) -> Self {
+        val.0
+    }
+}
+
+impl From<u32> for CodeSize {
+    fn from(value: u32) -> Self {
+        if value > 0 {
+            CodeSize(value)
+        } else {
+            CodeSize::default()
+        }
     }
 }
 

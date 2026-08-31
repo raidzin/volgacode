@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "mock_ociextp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bindgen",
  "file-editor",
@@ -1736,7 +1736,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "volgacode"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "barcoders",
  "clap",
@@ -1748,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "volgacodelib"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cbindgen",
  "image",
@@ -1757,7 +1757,7 @@ dependencies = [
 
 [[package]]
 name = "volgacodelib_ora"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bindgen",
  "file-editor",

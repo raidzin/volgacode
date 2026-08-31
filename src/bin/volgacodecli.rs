@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 
@@ -30,19 +31,18 @@ fn main() {
         process::exit(1)
     };
 
-    if cli.name.is_some() && cli.data.len() == 0 {
-        if let Err(err) = generate_one(
+    let generation_result = if cli.name.is_some() && cli.data.len() == 1 {
+        generate_one(
             cli.data.first().unwrap(),
             &config,
             cli.folder.clone(),
             cli.name.as_ref(),
-        ) {
-            print!("{err}");
-            process::exit(1)
-        };
-    }
+        )
+    } else {
+        generate(&cli.data, &config, &cli.folder, cli.no_multithread)
+    };
 
-    if let Err(err) = generate(&cli.data, &config, &cli.folder, cli.no_multithread) {
+    if let Err(err) = generation_result {
         print!("{err}");
         process::exit(1)
     }
@@ -51,19 +51,17 @@ fn main() {
 fn generate(
     codes_data: &[String],
     config: &CodeConfig,
-    out_folder: &PathBuf,
+    out_folder: &Path,
     no_multithread: bool,
 ) -> Result<(), VolgaCodeError> {
     if no_multithread || codes_data.len() <= 10 {
         codes_data
             .iter()
-            .map(|code| generate_one(code, &config, out_folder.clone(), None))
-            .collect()
+            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf(), None))
     } else {
         codes_data
             .par_iter()
-            .map(|code| generate_one(code, &config, out_folder.clone(), None))
-            .collect()
+            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf(), None))
     }
 }
 
@@ -73,7 +71,7 @@ fn generate_one(
     mut out_folder: PathBuf,
     out_name: Option<&String>,
 ) -> Result<(), VolgaCodeError> {
-    let data_code = DataCode::new(code_data, &config);
+    let data_code = DataCode::new(code_data, config);
 
     match out_name {
         Some(name) => out_folder.push(name),

@@ -7,7 +7,7 @@ use std::{
 };
 
 use image::ImageError;
-use volgacode::{CodeConfig, DEFAULT_CODE_SIZE, TryIntoCodeTypeError};
+use volgacode::{CodeConfig, CodeSize, TryIntoCodeTypeError};
 
 use crate::ora_bind::{
     OCI_IND_NULL, OCI_ONE_PIECE, OCIEXTPROC_ERROR, OCIEXTPROC_SUCCESS, OCIExtProcContext,
@@ -66,11 +66,7 @@ fn _generate_code<'a>(
 
     let config = CodeConfig {
         code_type,
-        size: if code_size != 0 {
-            code_size
-        } else {
-            DEFAULT_CODE_SIZE
-        },
+        size: CodeSize::from(code_size),
     };
 
     volgacode::DataCode::new(data, &config)
@@ -204,13 +200,12 @@ impl<'a> From<ImageError> for GenerationError<'a> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "skip-link"))]
 mod test {
-
     use std::slice;
 
     use mock_ociextp::{self, InOutRaw, OCIExtProcContext, OCILobLocator};
-    use volgacode::{CodeConfig, CodeType, DataCode};
+    use volgacode::{CodeConfig, CodeSize, CodeType, DataCode};
 
     use crate::ora_bind::OCIEXTPROC_SUCCESS;
 
@@ -235,8 +230,12 @@ mod test {
 
         assert_eq!(generation_result, OCIEXTPROC_SUCCESS);
 
-        let _ = OCIExtProcContext::from_raw(context);
-        let lob_locator = OCILobLocator::from_raw(lob_locator);
+        let (_, lob_locator) = unsafe {
+            (
+                OCIExtProcContext::from_raw(context),
+                OCILobLocator::from_raw(lob_locator),
+            )
+        };
 
         let (saved_ptr, saved_size) = lob_locator.inner();
 
@@ -253,7 +252,7 @@ mod test {
             data,
             &CodeConfig {
                 code_type: CodeType::Itf,
-                size: 20,
+                size: CodeSize::from(20),
             },
         )
         .generate_bytes()

@@ -1,4 +1,4 @@
-#![allow(clippy::not_unsafe_ptr_arg_deref)]
+#![allow(clippy::missing_safety_doc)]
 
 use std::{
     ffi::{CStr, CString, c_char, c_uchar, c_uint},
@@ -6,7 +6,7 @@ use std::{
     str::Utf8Error,
 };
 
-use volgacode::{CodeConfig, DEFAULT_CODE_SIZE, DataCode, TryIntoCodeTypeError, VolgaCodeError};
+use volgacode::{CodeConfig, CodeSize, DataCode, TryIntoCodeTypeError, VolgaCodeError};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn generate_code(
@@ -20,7 +20,7 @@ pub extern "C" fn generate_code(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn free_code(code: *mut Code) {
+pub unsafe extern "C" fn free_code(code: *mut Code) {
     unsafe {
         if !code.is_null() {
             drop(Box::from_raw(code));
@@ -43,7 +43,7 @@ fn _generate_code<'a>(
 
     let config = CodeConfig {
         code_type,
-        size: if size != 0 { size } else { DEFAULT_CODE_SIZE },
+        size: CodeSize::from(size),
     };
 
     DataCode::new(data, &config)
@@ -162,17 +162,15 @@ mod test {
         let data = "123456\0";
         let correct_data = get_correct_bytes(data);
 
-        let code = generate_code(
-            data.as_ptr() as *const i8,
-            "ITF\0".as_ptr() as *const i8,
-            20,
-        );
+        let code = generate_code(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20);
 
         let data_from_code = unsafe { image_from_ptr((*code).data_ptr, (*code).len as usize) };
 
         assert_eq!(correct_data, data_from_code);
 
-        free_code(code);
+        unsafe {
+            free_code(code);
+        }
     }
 
     #[test]
@@ -183,41 +181,39 @@ mod test {
 
         assert_eq!(error, "No data provided");
 
-        free_code(code);
+        unsafe {
+            free_code(code);
+        }
     }
 
     #[test]
     fn incorrect_code() {
-        let data = b"03\x99\t345\0";
+        let data = c"03\x99\t345";
 
-        let code = generate_code(
-            data.as_ptr() as *const i8,
-            "ITF\0".as_ptr() as *const i8,
-            20,
-        );
+        let code = generate_code(data.as_ptr(), c"ITF".as_ptr(), 20);
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
         assert!(error.contains("Utf-8 err:"));
 
-        free_code(code);
+        unsafe {
+            free_code(code);
+        }
     }
 
     #[test]
     fn incorrect_code_type() {
-        let data = b"034345\0";
+        let data = c"034345";
 
-        let code = generate_code(
-            data.as_ptr() as *const i8,
-            "ITF_F\0".as_ptr() as *const i8,
-            20,
-        );
+        let code = generate_code(data.as_ptr(), c"ITF_F".as_ptr(), 20);
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
         assert_eq!(error, "Unknown code_type: ITF_F");
 
-        free_code(code);
+        unsafe {
+            free_code(code);
+        }
     }
 
     unsafe fn image_from_ptr(vec_ptr: *const u8, len: usize) -> Box<[u8]> {
@@ -234,7 +230,7 @@ mod test {
             data,
             &CodeConfig {
                 code_type: CodeType::Itf,
-                size: 20,
+                size: CodeSize::from(20),
             },
         )
         .generate_bytes()

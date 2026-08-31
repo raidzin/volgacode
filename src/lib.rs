@@ -118,9 +118,9 @@ mod test {
         let code = DataCode::new("1234e56fe78", &config);
 
         match code.generate_bytes() {
-            Ok(_) => assert!(false),
+            Ok(_) => panic!("It should not return Ok"),
             Err(VolgaCodeError::Generator(_)) => {}
-            Err(_) => assert!(false),
+            Err(_) => panic!("It should not return correct error"),
         }
     }
 }
