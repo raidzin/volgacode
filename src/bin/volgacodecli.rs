@@ -8,9 +8,9 @@ use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::ParallelIterator;
 use volgacode::CodeConfig;
 
+use volgacode::CodeCreator;
 use volgacode::CodeSize;
 use volgacode::CodeType;
-use volgacode::DataCode;
 use volgacode::VolgaCodeError;
 
 fn main() {
@@ -48,10 +48,10 @@ fn main() {
     }
 }
 
-fn generate(
-    codes_data: &[String],
-    config: &CodeConfig,
-    out_folder: &Path,
+fn generate<'a>(
+    codes_data: &'a [String],
+    config: &'a CodeConfig,
+    out_folder: &'a Path,
     no_multithread: bool,
 ) -> Result<(), VolgaCodeError> {
     if no_multithread || codes_data.len() <= 10 {
@@ -65,13 +65,13 @@ fn generate(
     }
 }
 
-fn generate_one(
-    code_data: &str,
-    config: &CodeConfig,
+fn generate_one<'a>(
+    code_data: &'a str,
+    config: &'a CodeConfig,
     mut out_folder: PathBuf,
     out_name: Option<&String>,
 ) -> Result<(), VolgaCodeError> {
-    let data_code = DataCode::new(code_data, config);
+    let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
 
     match out_name {
         Some(name) => out_folder.push(name),

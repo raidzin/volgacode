@@ -7,7 +7,7 @@ use std::{
 };
 
 use image::ImageError;
-use volgacode::{CodeConfig, CodeSize, TryIntoCodeTypeError};
+use volgacode::{CodeConfig, CodeSize, VolgaCodeError};
 
 use crate::ora_bind::{
     OCI_IND_NULL, OCI_ONE_PIECE, OCIEXTPROC_ERROR, OCIEXTPROC_SUCCESS, OCIExtProcContext,
@@ -42,7 +42,7 @@ pub extern "C" fn generate_code(
     }
 }
 
-fn _generate_code<'a>(
+fn _generate_code(
     ora_context: *mut OCIExtProcContext,
     code_data: *const c_char,
     code_data_i: c_short,
@@ -50,7 +50,7 @@ fn _generate_code<'a>(
     code_type_i: c_short,
     code_size: c_uint,
     generated_code: *mut OCILobLocator,
-) -> Result<(), GenerationError<'a>> {
+) -> Result<(), GenerationError> {
     if ora_context.is_null()
         || generated_code.is_null()
         || code_data_i == OCI_IND_NULL as i16
@@ -69,13 +69,13 @@ fn _generate_code<'a>(
         size: CodeSize::from(code_size),
     };
 
-    volgacode::DataCode::new(data, &config)
+    volgacode::CodeCreator::new(data, &config)
         .generate_bytes()
         .map(|image_bytes| write_to_blob(image_bytes, generated_code, ora_context))?
 }
 
 /// Initiate oracle environment for OCI
-fn init_ora_env<'a>(ora_context: *mut OCIExtProcContext) -> Result<(), GenerationError<'a>> {
+fn init_ora_env(ora_context: *mut OCIExtProcContext) -> Result<(), GenerationError> {
     unsafe {
         if ora_bind::ociepgoe(
             ora_context,
@@ -92,11 +92,11 @@ fn init_ora_env<'a>(ora_context: *mut OCIExtProcContext) -> Result<(), Generatio
 }
 
 /// Write binary data to oracle blob by locator
-fn write_to_blob<'a>(
+fn write_to_blob(
     data: Box<[u8]>,
     blob_locator: *mut OCILobLocator,
     ora_context: *mut OCIExtProcContext,
-) -> Result<(), GenerationError<'a>> {
+) -> Result<(), GenerationError> {
     let mut len = data.len() as u32;
     let data_ptr = Box::into_raw(data);
     let ora_ptr = unsafe {
@@ -131,17 +131,15 @@ fn write_to_blob<'a>(
     }
 }
 
-enum GenerationError<'a> {
+enum GenerationError {
     IncorrectArguments,
     InitEnv,
     NonUtf8(Utf8Error),
-    UnknownCodeType(&'a str),
-    GenerateCode(String),
-    ImageError(ImageError),
+    VolgaCode(VolgaCodeError),
     WriteToBlob,
 }
 
-impl<'a> GenerationError<'a> {
+impl GenerationError {
     /// Oracle error code: [Invalid number](https://docs.oracle.com/en/database/other-databases/timesten/22.1/error-reference/list-errors-and-warnings.html#GUID-B486A1C4-EF1D-4A65-9A89-7F32703995EB)
     const ERROR_NUMBER: i32 = 2623;
 
@@ -150,12 +148,8 @@ impl<'a> GenerationError<'a> {
             GenerationError::IncorrectArguments => "Incorrect arguments".to_owned(),
             GenerationError::InitEnv => "Cant init oracle env".to_owned(),
             GenerationError::NonUtf8(err) => format!("Incorrect data: {err}"),
-            GenerationError::UnknownCodeType(code_type) => {
-                format!("Unknown code_type: {code_type}")
-            }
-            GenerationError::GenerateCode(err) => format!("Cant generate code: {err}"),
-            GenerationError::ImageError(err) => format!("Image error: {err}"),
             GenerationError::WriteToBlob => "Cant write to BLOB".to_owned(),
+            GenerationError::VolgaCode(volga_code_error) => format!("{volga_code_error}"),
         }
     }
 
@@ -171,41 +165,30 @@ impl<'a> GenerationError<'a> {
     }
 }
 
-impl<'a> From<Utf8Error> for GenerationError<'a> {
+impl From<Utf8Error> for GenerationError {
     fn from(value: Utf8Error) -> Self {
         Self::NonUtf8(value)
     }
 }
 
-impl<'a> From<volgacode::VolgaCodeError> for GenerationError<'a> {
-    fn from(error: volgacode::VolgaCodeError) -> Self {
-        match error {
-            volgacode::VolgaCodeError::Generator(err) => Self::GenerateCode(format!("{err}")),
-            volgacode::VolgaCodeError::ConvertToPng(err) => Self::ImageError(err),
-        }
+impl From<VolgaCodeError> for GenerationError {
+    fn from(error: VolgaCodeError) -> Self {
+        Self::VolgaCode(error)
     }
 }
 
-impl<'a> From<TryIntoCodeTypeError<'a>> for GenerationError<'a> {
-    fn from(value: TryIntoCodeTypeError<'a>) -> Self {
-        match value {
-            TryIntoCodeTypeError::UnknownCodeType(code_type) => Self::UnknownCodeType(code_type),
-        }
-    }
-}
-
-impl<'a> From<ImageError> for GenerationError<'a> {
+impl From<ImageError> for GenerationError {
     fn from(value: ImageError) -> Self {
-        Self::ImageError(value)
+        Self::VolgaCode(VolgaCodeError::from(value))
     }
 }
 
-#[cfg(all(test, feature = "skip-link"))]
+#[cfg(all(test, feature = "test"))]
 mod test {
     use std::slice;
 
     use mock_ociextp::{self, InOutRaw, OCIExtProcContext, OCILobLocator};
-    use volgacode::{CodeConfig, CodeSize, CodeType, DataCode};
+    use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
 
     use crate::ora_bind::OCIEXTPROC_SUCCESS;
 
@@ -222,7 +205,7 @@ mod test {
             context.cast(),
             code.as_ptr().cast(),
             1,
-            "ITF\0".as_ptr().cast(),
+            c"ITF".as_ptr().cast(),
             1,
             20,
             lob_locator.cast(),
@@ -248,7 +231,7 @@ mod test {
     }
 
     fn get_correct_bytes(data: &str) -> Box<[u8]> {
-        DataCode::new(
+        CodeCreator::new(
             data,
             &CodeConfig {
                 code_type: CodeType::Itf,

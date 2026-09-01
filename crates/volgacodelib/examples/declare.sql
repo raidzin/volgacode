@@ -1,0 +1,14 @@
+FUNCTION generate_code() RETURN ORA_FFI.POINTERTYPE;
+PRAGMA INTERFACE(C, generate, "generate", CDECL);
+
+FUNCTION get_code_len(ptr ORA_FFI.POINTERTYPE) RETURN PLS_INTEGER;
+PRAGMA INTERFACE(C, get_size, "get_len", CDECL);
+
+PROCEDURE get_code_data(ptr ORA_FFI.POINTERTYPE, out_buf OUT RAW);
+PRAGMA INTERFACE(C, get_code_data, "write_to_buf", CDECL);
+
+PROCEDURE get_code_err(ptr ORA_FFI.POINTERTYPE, err_text OUT VARCHAR2);
+PRAGMA INTERFACE(C, get_code_err, "get_error", CDECL);
+
+PROCEDURE free_code(ptr ORA_FFI.POINTERTYPE);
+PRAGMA INTERFACE(C, free_code, "free", CDECL);

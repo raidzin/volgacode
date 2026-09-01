@@ -1,3 +1,6 @@
+#![warn(missing_docs)]
+//! Обертка для удобного создания штрих-кодов
+
 mod barcode;
 mod config;
 
@@ -6,20 +9,25 @@ use std::io::Cursor;
 use std::path::Path;
 
 use barcoders::generators::image::Image;
+#[cfg(doc)]
+use image::ImageBuffer;
 use image::{ImageError, ImageFormat, RgbaImage};
 
 use crate::barcode::ItfBarcode;
-pub use crate::config::{CodeConfig, CodeSize, CodeType, TryIntoCodeTypeError};
+pub use crate::config::{CodeConfig, CodeSize, CodeType};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
+const MAX_DATA_LEN: usize = 30;
 
-pub struct DataCode<'a> {
+/// Создатель штрих-кодов
+pub struct CodeCreator<'a> {
     data: &'a str,
     code_config: &'a CodeConfig,
     generator: Box<dyn CodeGenerator<'static>>,
 }
 
-impl<'a> DataCode<'a> {
+impl<'a> CodeCreator<'a> {
+    /// Создать новый создатель штрих кодов
     pub fn new(data: &'a str, code_config: &'a CodeConfig) -> Self {
         let generator = match code_config.code_type {
             CodeType::Itf => Box::new(ItfBarcode::new()),
@@ -32,11 +40,13 @@ impl<'a> DataCode<'a> {
         }
     }
 
+    /// Создать изображение
     pub fn generate_rgba(&self) -> Result<RgbaImage, VolgaCodeError> {
         self.generator
             .generate_image(self.data, self.code_config.size)
     }
 
+    /// Создать данные PNG изображения
     pub fn generate_bytes(&self) -> Result<Box<[u8]>, VolgaCodeError> {
         let image = self.generate_rgba()?;
         let mut image_buffer = Cursor::new(Vec::new());
@@ -47,14 +57,24 @@ impl<'a> DataCode<'a> {
             .map_err(Into::into)
     }
 
-    pub fn generate_and_save<PathT: AsRef<Path>>(&self, file: PathT) -> Result<(), VolgaCodeError> {
+    /// Создать изображение и сохранить его в файл
+    pub fn generate_and_save<PathT: AsRef<Path>>(
+        &'a self,
+        file: PathT,
+    ) -> Result<(), VolgaCodeError> {
         self.generate_rgba()?.save(file).map_err(Into::into)
     }
 
+    /// Создать название для файла
+    ///
+    /// Алгоритм - _\<type\>\_code\_\<data\>.png_
+    ///
+    /// - \<type\>: [`CodeType`] в нижнем регистре
+    /// - \<data\>: Данные штрих-кода (максимум 30 символов)
     pub fn generate_name(&self) -> String {
         let prefix = format!("{}_code", self.code_config.code_type).to_lowercase();
 
-        format!("{prefix}_{}.png", self.data)
+        format!("{prefix}_{}.png", &self.data[..MAX_DATA_LEN])
     }
 }
 
@@ -70,11 +90,15 @@ trait CodeGenerator<'a> {
         Ok(image_buffer)
     }
 }
-
+/// Варианты ошибок создания кода
 #[derive(Debug)]
 pub enum VolgaCodeError {
+    /// Ошибка генерации изображения
     Generator(barcoders::error::Error),
+    /// Ошибка создания PNG из изображения или сохранения файла
     ConvertToPng(ImageError),
+    /// Неизвестный тип кода
+    UnknownCodeType(String),
 }
 
 impl From<barcoders::error::Error> for VolgaCodeError {
@@ -92,8 +116,9 @@ impl From<ImageError> for VolgaCodeError {
 impl Display for VolgaCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            VolgaCodeError::Generator(err) => write!(f, "Generation error: {err:?}"),
-            VolgaCodeError::ConvertToPng(err) => write!(f, "Image error: {err}"),
+            Self::Generator(err) => write!(f, "Generation error: {err:?}"),
+            Self::ConvertToPng(err) => write!(f, "Image error: {err}"),
+            Self::UnknownCodeType(unknown_code) => write!(f, "Unknown code type: {unknown_code}"),
         }
     }
 }
@@ -105,7 +130,7 @@ mod test {
     #[test]
     fn correct_png_generation() {
         let config = CodeConfig::default();
-        let code = DataCode::new("12345678", &config);
+        let code = CodeCreator::new("12345678", &config);
 
         let data = code.generate_bytes().unwrap();
 
@@ -115,7 +140,7 @@ mod test {
     #[test]
     fn incorrect_itf_code() {
         let config = CodeConfig::default();
-        let code = DataCode::new("1234e56fe78", &config);
+        let code = CodeCreator::new("1234e56fe78", &config);
 
         match code.generate_bytes() {
             Ok(_) => panic!("It should not return Ok"),

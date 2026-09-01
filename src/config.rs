@@ -3,13 +3,19 @@ use std::str::FromStr;
 #[cfg(feature = "cli")]
 use clap::ValueEnum;
 
+use crate::VolgaCodeError;
+
+/// Параметры генерации кода
 #[derive(Debug, Default)]
 pub struct CodeConfig {
+    /// Тип кода
     pub code_type: CodeType,
+    /// размер кода в пикселях
     pub size: CodeSize,
 }
 
 impl CodeConfig {
+    /// Создать параметры по умолчанию
     pub fn new() -> Self {
         Default::default()
     }
@@ -17,13 +23,17 @@ impl CodeConfig {
 
 #[derive(Clone, Default, Debug, strum::Display)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
+/// Поддерживаемые типы штрих-кодов
 pub enum CodeType {
-    /// ITF barcode
+    /// ITF штрих-код
     #[default]
     Itf,
 }
 
 impl CodeType {
+    /// Конвертировать в строку
+    ///
+    /// Соответствует названию в нижнем регистре
     pub fn as_str(&self) -> &'static str {
         match self {
             CodeType::Itf => "itf",
@@ -31,7 +41,19 @@ impl CodeType {
     }
 }
 
+impl TryFrom<&str> for CodeType {
+    type Error = VolgaCodeError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.to_lowercase().as_str() {
+            "itf" => Ok(CodeType::Itf),
+            _ => Err(VolgaCodeError::UnknownCodeType(value.to_owned())),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
+/// Размер кода (пиксели)
 pub struct CodeSize(u32);
 
 impl CodeSize {
@@ -75,19 +97,4 @@ impl Default for CodeSize {
     fn default() -> Self {
         Self(Self::DEFAULT_CODE_SIZE)
     }
-}
-
-impl<'a> TryFrom<&'a str> for CodeType {
-    type Error = TryIntoCodeTypeError<'a>;
-
-    fn try_from(value: &'a str) -> Result<Self, Self::Error> {
-        match value.to_lowercase().as_str() {
-            "itf" => Ok(CodeType::Itf),
-            _ => Err(TryIntoCodeTypeError::UnknownCodeType(value)),
-        }
-    }
-}
-
-pub enum TryIntoCodeTypeError<'a> {
-    UnknownCodeType(&'a str),
 }
