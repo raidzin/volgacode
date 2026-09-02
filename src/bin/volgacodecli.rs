@@ -1,24 +1,26 @@
-use std::fs;
-use std::path::Path;
-use std::path::PathBuf;
-use std::process;
+use std::{
+    borrow::Cow,
+    fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 use clap::Parser;
-use rayon::iter::IntoParallelRefIterator;
-use rayon::iter::ParallelIterator;
-use volgacode::CodeConfig;
-
-use volgacode::CodeCreator;
-use volgacode::CodeSize;
-use volgacode::CodeType;
-use volgacode::VolgaCodeError;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType, VolgaCodeError};
 
 fn main() {
-    let cli = VolgaCodeCli::parse();
+    if let Err(err) = generate(VolgaCodeCli::parse()) {
+        eprintln!("{err}");
+        process::exit(err.error_number())
+    };
+}
 
+fn generate(cli: VolgaCodeCli) -> Result<(), VolgaCodeError> {
     if cli.data.len() > 1 && cli.name.is_some() {
-        eprint!("You cant set filename for multiple codes");
-        process::exit(1)
+        return Err(VolgaCodeError::Config(
+            "You cant set filename for multiple codes".to_owned(),
+        ));
     }
 
     let config = CodeConfig {
@@ -26,29 +28,21 @@ fn main() {
         size: cli.size,
     };
 
-    if let Err(err) = fs::create_dir_all(&cli.folder) {
-        print!("{err}");
-        process::exit(1)
-    };
+    fs::create_dir_all(&cli.folder)?;
 
-    let generation_result = if cli.name.is_some() && cli.data.len() == 1 {
-        generate_one(
+    if cli.name.is_some() && cli.data.len() == 1 {
+        generate_one_named(
             cli.data.first().unwrap(),
             &config,
             cli.folder.clone(),
             cli.name.as_ref(),
         )
     } else {
-        generate(&cli.data, &config, &cli.folder, cli.no_multithread)
-    };
-
-    if let Err(err) = generation_result {
-        print!("{err}");
-        process::exit(1)
+        generate_many(&cli.data, &config, &cli.folder, cli.no_multithread)
     }
 }
 
-fn generate<'a>(
+fn generate_many<'a>(
     codes_data: &'a [String],
     config: &'a CodeConfig,
     out_folder: &'a Path,
@@ -57,11 +51,11 @@ fn generate<'a>(
     if no_multithread || codes_data.len() <= 10 {
         codes_data
             .iter()
-            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf(), None))
+            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf()))
     } else {
         codes_data
             .par_iter()
-            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf(), None))
+            .try_for_each(|code| generate_one(code, config, out_folder.to_path_buf()))
     }
 }
 
@@ -69,14 +63,34 @@ fn generate_one<'a>(
     code_data: &'a str,
     config: &'a CodeConfig,
     mut out_folder: PathBuf,
+) -> Result<(), VolgaCodeError> {
+    let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
+
+    out_folder.push(data_code.generate_name());
+
+    data_code.generate_and_save(out_folder)
+}
+
+fn generate_one_named<'a>(
+    code_data: &'a str,
+    config: &'a CodeConfig,
+    mut out_folder: PathBuf,
     out_name: Option<&String>,
 ) -> Result<(), VolgaCodeError> {
     let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
 
-    match out_name {
-        Some(name) => out_folder.push(name),
-        None => out_folder.push(data_code.generate_name()),
+    let filename = match out_name {
+        Some(name) => {
+            if name.contains(".png") {
+                Cow::from(name)
+            } else {
+                Cow::from(format!("{name}.png"))
+            }
+        }
+        None => Cow::from(data_code.generate_name()),
     };
+
+    out_folder.push(filename.as_ref());
 
     data_code.generate_and_save(out_folder)
 }
@@ -121,4 +135,125 @@ pub struct VolgaCodeCli {
     /// If you need to disable it, use this flag
     #[arg(long, short = 'N')]
     pub no_multithread: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{self, File},
+        io::BufReader,
+        path::PathBuf,
+    };
+
+    #[cfg(feature = "bin-test")]
+    use assert_cmd::Command;
+
+    use crate::{VolgaCodeCli, generate};
+
+    #[test]
+    fn barcode_generation() {
+        let mut temp = temp_dir();
+
+        let cli = VolgaCodeCli {
+            data: vec!["12345671234567".to_string()],
+            r#type: volgacode::CodeType::Itf,
+            size: Default::default(),
+            folder: temp.clone(),
+            name: None,
+            no_multithread: false,
+        };
+
+        assert!(generate(cli).is_ok());
+
+        temp.push("itf_code_12345671234567.png");
+
+        assert_png_and_remove(temp);
+    }
+
+    #[cfg(feature = "bin-test")]
+    const BIN_NAME: &str = "volgacodecli";
+
+    #[test]
+    #[cfg(feature = "bin-test")]
+    fn bin_barcode_generation() {
+        let mut temp = temp_dir();
+
+        let args = [
+            "--data",
+            "12345671234567",
+            "--folder",
+            temp.to_str().unwrap(),
+        ];
+
+        let mut command = Command::cargo_bin(BIN_NAME).unwrap();
+        command.args(args);
+        command.assert().success();
+
+        temp.push("itf_code_12345671234567.png");
+
+        assert_png_and_remove(temp);
+    }
+
+    #[test]
+    #[cfg(feature = "bin-test")]
+    fn bin_barcode_generation_with_name() {
+        let mut temp = temp_dir();
+
+        let args = [
+            "--data",
+            "12345671234567",
+            "--folder",
+            temp.to_str().unwrap(),
+            "--name",
+            "my_image",
+        ];
+
+        let mut command = Command::cargo_bin(BIN_NAME).unwrap();
+        command.args(args);
+        command.assert().success();
+
+        temp.push("my_image.png");
+
+        assert_png_and_remove(temp);
+    }
+
+    #[test]
+    #[cfg(feature = "bin-test")]
+    fn bin_multiple_barcode_generation() {
+        let mut temp1 = temp_dir();
+        let mut temp2 = temp1.clone();
+
+        let args = [
+            "--data",
+            "12345671234567",
+            "--data",
+            "76543217654321",
+            "--folder",
+            temp1.to_str().unwrap(),
+        ];
+
+        let mut command = Command::cargo_bin(BIN_NAME).unwrap();
+        command.args(args);
+        command.assert().success();
+
+        temp1.push("itf_code_12345671234567.png");
+        temp2.push("itf_code_76543217654321.png");
+
+        assert_png_and_remove(temp1);
+        assert_png_and_remove(temp2);
+    }
+
+    fn assert_png_and_remove(path: PathBuf) {
+        assert!(path.is_file());
+        assert!(
+            image::load(
+                BufReader::new(File::open(&path).unwrap()),
+                image::ImageFormat::Png
+            )
+            .is_ok()
+        );
+
+        fs::remove_file(path).unwrap();
+    }
 }

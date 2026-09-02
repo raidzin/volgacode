@@ -1,7 +1,9 @@
 use std::{
-    ffi::{CString, c_char, c_uchar},
+    ffi::{CStr, CString, c_char, c_uchar, c_uint},
     ptr,
 };
+
+use volgacode::{CodeConfig, CodeCreator, CodeSize};
 
 use crate::error::CodeGenerationError;
 
@@ -22,28 +24,59 @@ use crate::error::CodeGenerationError;
 #[repr(C)]
 #[derive(Debug)]
 pub struct Code {
-    pub(crate) len: u32,
-    pub(crate) data_ptr: *mut c_uchar,
-    pub(crate) err: *mut c_char,
+    pub(super) len: u32,
+    pub(super) data_ptr: *mut c_uchar,
+    pub(super) err: *mut c_char,
 }
 
 impl Code {
-    pub(crate) fn new(data: Box<[u8]>) -> Self {
+    pub(super) unsafe fn generate(
+        data: *const c_char,
+        code_type: *const c_char,
+        size: c_uint,
+    ) -> Result<Code, CodeGenerationError> {
+        if data.is_null() {
+            return Err(CodeGenerationError::NoDataError);
+        }
+
+        let data = unsafe { CStr::from_ptr(data).to_str()? };
+
+        let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
+
+        let config = CodeConfig {
+            code_type,
+            size: CodeSize::from(size),
+        };
+
+        CodeCreator::new(data, &config)
+            .generate_bytes()
+            .map(Code::new)
+            .map_err(CodeGenerationError::from)
+    }
+
+    pub(super) fn err(err: CodeGenerationError) -> Self {
+        Code {
+            data_ptr: ptr::null_mut(),
+            len: 0,
+            err: err_text_to_raw(err.text()),
+        }
+    }
+
+    fn new(data: Box<[u8]>) -> Self {
         Code {
             len: data.len() as u32,
             data_ptr: Box::into_raw(data) as *mut u8,
             err: ptr::null_mut(),
         }
     }
-}
 
-impl From<CodeGenerationError> for Code {
-    fn from(err: CodeGenerationError) -> Self {
-        Code {
-            data_ptr: ptr::null_mut(),
-            len: 0,
-            err: err_text_to_raw(err.text()),
-        }
+    #[must_use = "You should use this ref for cleanup"]
+    pub(super) fn into_raw(self) -> *mut Self {
+        Box::into_raw(Box::new(self))
+    }
+
+    pub(super) unsafe fn from_raw(code: *mut Self) -> Self {
+        unsafe { *Box::from_raw(code) }
     }
 }
 

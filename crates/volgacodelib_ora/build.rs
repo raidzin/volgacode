@@ -9,7 +9,15 @@ const ORA_INCLUDE: &str = "C:\\libs\\instantclient_23_26\\sdk\\include";
 const OCI_LIB_PATH: &str = "C:\\libs\\instantclient_23_26\\sdk\\lib\\msvc";
 const CLANG_PATH: &str = "C:\\libs\\clang+llvm-22.1.0-x86_64-pc-windows-msvc\\bin";
 
-const ALLOWS: &str = "#![allow(unused, non_upper_case_globals, non_camel_case_types, non_snake_case, clippy::upper_case_acronyms)]\n";
+const ALLOWS: &str = "\
+#![allow(
+    unused,
+    non_upper_case_globals,
+    non_camel_case_types,
+    non_snake_case,
+    clippy::upper_case_acronyms
+)]
+";
 
 fn main() {
     println!("cargo::rerun-if-changed={OCIEXTP_LIB}");

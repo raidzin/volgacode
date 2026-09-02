@@ -1,11 +1,6 @@
 #![allow(clippy::missing_safety_doc, dead_code)]
 mod ora_bind;
 
-use crate::ora_bind::{
-    OCICallbackLobWrite, OCIEXTPROC_SUCCESS, OCIEnv, OCIError, OCISvcCtx, oratext, sword, ub1, ub2,
-    ub4,
-};
-
 use std::{
     alloc::{self, Layout},
     cell::RefCell,
@@ -14,6 +9,11 @@ use std::{
     ptr,
     rc::Rc,
     slice,
+};
+
+use crate::ora_bind::{
+    OCICallbackLobWrite, OCIEXTPROC_SUCCESS, OCIEnv, OCIError, OCISvcCtx, oratext, sword, ub1, ub2,
+    ub4,
 };
 
 static mut ORACLE: OracleStorage = OracleStorage::new();
@@ -236,9 +236,8 @@ impl<T> InOutRaw<T> for OCILobLocator {}
 mod test {
     use std::ffi::{c_uchar, c_uint};
 
-    use crate::ora_bind::{OCI_ONE_PIECE, SQLCS_IMPLICIT};
-
     use super::*;
+    use crate::ora_bind::{OCI_ONE_PIECE, SQLCS_IMPLICIT};
 
     #[cfg(miri)]
     #[test]

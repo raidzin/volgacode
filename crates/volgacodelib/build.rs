@@ -1,6 +1,6 @@
-use cbindgen::{Builder, Language};
-
 use std::env;
+
+use cbindgen::{Builder, Language};
 
 fn main() {
     let crate_dir = env::var("CARGO_MANIFEST_DIR").unwrap();

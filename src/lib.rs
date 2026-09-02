@@ -4,13 +4,13 @@
 mod barcode;
 mod config;
 
-use std::fmt::Display;
-use std::io::Cursor;
-use std::path::Path;
+use std::{
+    fmt::Display,
+    io::{self, Cursor},
+    path::Path,
+};
 
 use barcoders::generators::image::Image;
-#[cfg(doc)]
-use image::ImageBuffer;
 use image::{ImageError, ImageFormat, RgbaImage};
 
 use crate::barcode::ItfBarcode;
@@ -73,8 +73,13 @@ impl<'a> CodeCreator<'a> {
     /// - \<data\>: Данные штрих-кода (максимум 30 символов)
     pub fn generate_name(&self) -> String {
         let prefix = format!("{}_code", self.code_config.code_type).to_lowercase();
+        let len = if self.data.len() <= MAX_DATA_LEN {
+            self.data.len()
+        } else {
+            MAX_DATA_LEN
+        };
 
-        format!("{prefix}_{}.png", &self.data[..MAX_DATA_LEN])
+        format!("{prefix}_{}.png", &self.data[..len])
     }
 }
 
@@ -99,6 +104,26 @@ pub enum VolgaCodeError {
     ConvertToPng(ImageError),
     /// Неизвестный тип кода
     UnknownCodeType(String),
+    /// Ошибка ввода вывода
+    Io(io::Error),
+    /// Ошибка конфигурации
+    Config(String),
+}
+
+#[cfg(feature = "cli")]
+impl VolgaCodeError {
+    /// Численный код ошибки
+    ///
+    /// Используется в исполняемом файле
+    pub fn error_number(&self) -> i32 {
+        match self {
+            VolgaCodeError::Generator(_) => 1,
+            VolgaCodeError::ConvertToPng(_) => 2,
+            VolgaCodeError::UnknownCodeType(_) => 3,
+            VolgaCodeError::Io(_) => 4,
+            VolgaCodeError::Config(_) => 5,
+        }
+    }
 }
 
 impl From<barcoders::error::Error> for VolgaCodeError {
@@ -113,12 +138,20 @@ impl From<ImageError> for VolgaCodeError {
     }
 }
 
+impl From<io::Error> for VolgaCodeError {
+    fn from(value: io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
 impl Display for VolgaCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Generator(err) => write!(f, "Generation error: {err:?}"),
             Self::ConvertToPng(err) => write!(f, "Image error: {err}"),
             Self::UnknownCodeType(unknown_code) => write!(f, "Unknown code type: {unknown_code}"),
+            Self::Io(err) => write!(f, "Io error: {err}"),
+            Self::Config(err) => write!(f, "Config error: {err}"),
         }
     }
 }
@@ -147,5 +180,25 @@ mod test {
             Err(VolgaCodeError::Generator(_)) => {}
             Err(_) => panic!("It should not return correct error"),
         }
+    }
+
+    #[test]
+    fn test_name_generation() {
+        const SHORT_NAME: &str = "12345678";
+        const LONG_NAME: &str = "123456781234567812345678123456";
+        let long_name = format!("{LONG_NAME}123456");
+        let config = CodeConfig::default();
+
+        let short_code = CodeCreator::new(SHORT_NAME, &config);
+        let long_code = CodeCreator::new(&long_name, &config);
+
+        assert_eq!(
+            short_code.generate_name(),
+            format!("itf_code_{SHORT_NAME}.png")
+        );
+        assert_eq!(
+            long_code.generate_name().as_str(),
+            format!("itf_code_{LONG_NAME}.png")
+        );
     }
 }

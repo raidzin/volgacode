@@ -40,7 +40,7 @@ typedef struct Code {
  * ```rust
  * use volgacodelib::generate;
  *
- * let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+ * let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
  * ```
  */
 struct Code *generate(const char *data,
@@ -60,13 +60,12 @@ struct Code *generate(const char *data,
  * # use std::ffi::c_char;
  * # use volgacodelib::{Code, get_len, generate};
  *
- * let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+ * let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
  *
  * unsafe {
  *     assert_eq!(get_len(code as *const Code), 345);
  *     assert_eq!(get_len(ptr::null()), 0);
  * }
- *
  * ```
  */
 uint32_t get_len(const struct Code *code);

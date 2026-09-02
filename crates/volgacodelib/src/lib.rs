@@ -2,19 +2,17 @@
 #![warn(missing_docs)]
 //! VolgaCodeLib - библиотека созданная штрих-кодов
 //!
-//! Инструкция по подключению к [**Oracle Forms**][oracle]
+//! [Инструкция по подключению к **Oracle Forms**][oracle]
 
 mod code;
 mod error;
 
-pub use code::Code;
-use error::CodeGenerationError;
 use std::{
     ffi::{CStr, c_char, c_uchar, c_uint},
     ptr,
 };
 
-use volgacode::{CodeConfig, CodeCreator, CodeSize};
+pub use code::Code;
 
 /// Генерирует PNG изображение штрих-кода - [Code]
 ///
@@ -30,17 +28,19 @@ use volgacode::{CodeConfig, CodeCreator, CodeSize};
 /// ```rust
 /// use volgacodelib::generate;
 ///
-/// let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+/// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
 /// ```
 #[unsafe(no_mangle)]
-pub extern "C" fn generate(
+pub unsafe extern "C" fn generate(
     data: *const c_char,
     code_type: *const c_char,
     size: c_uint,
 ) -> *mut Code {
-    let code = _generate_code(data, code_type, size).unwrap_or_else(Code::from);
-
-    Box::into_raw(Box::new(code))
+    unsafe {
+        Code::generate(data, code_type, size)
+            .unwrap_or_else(Code::err)
+            .into_raw()
+    }
 }
 
 /// Получить количество байтов в изображении
@@ -55,13 +55,12 @@ pub extern "C" fn generate(
 /// # use std::ffi::c_char;
 /// # use volgacodelib::{Code, get_len, generate};
 ///
-/// let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+/// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
 ///
 /// unsafe {
 ///     assert_eq!(get_len(code as *const Code), 345);
 ///     assert_eq!(get_len(ptr::null()), 0);
 /// }
-///
 /// ```
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_len(code: *const Code) -> u32 {
@@ -119,40 +118,16 @@ pub unsafe extern "C" fn get_error(code: *const Code, string: *mut c_char) {
 pub unsafe extern "C" fn free(code: *mut Code) {
     unsafe {
         if !code.is_null() {
-            drop(Box::from_raw(code));
+            drop(Code::from_raw(code));
         }
     }
-}
-
-fn _generate_code(
-    data: *const c_char,
-    code_type: *const c_char,
-    size: c_uint,
-) -> Result<Code, CodeGenerationError> {
-    if data.is_null() {
-        return Err(CodeGenerationError::NoDataError);
-    }
-
-    let data = unsafe { CStr::from_ptr(data).to_str()? };
-
-    let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
-
-    let config = CodeConfig {
-        code_type,
-        size: CodeSize::from(size),
-    };
-
-    CodeCreator::new(data, &config)
-        .generate_bytes()
-        .map(Code::new)
-        .map_err(CodeGenerationError::from)
 }
 
 #[cfg(test)]
 mod test {
     use std::alloc::{self, Layout};
 
-    use volgacode::CodeType;
+    use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
 
     use super::*;
 
@@ -161,7 +136,7 @@ mod test {
         let data = "123456\0";
         let correct_data = get_correct_bytes(data);
 
-        let code = generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
 
         let data_from_code = unsafe { image_from_ptr((*code).data_ptr, (*code).len as usize) };
 
@@ -174,7 +149,7 @@ mod test {
 
     #[test]
     fn null_pointers() {
-        let code = generate(ptr::null(), ptr::null(), 20);
+        let code = unsafe { generate(ptr::null(), ptr::null(), 20) };
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
@@ -189,7 +164,7 @@ mod test {
     fn incorrect_code() {
         let data = c"03\x99\t345";
 
-        let code = generate(data.as_ptr(), c"ITF".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr(), c"ITF".as_ptr(), 20) };
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
@@ -204,7 +179,7 @@ mod test {
     fn incorrect_code_type() {
         let data = c"034345";
 
-        let code = generate(data.as_ptr(), c"ITF_F".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr(), c"ITF_F".as_ptr(), 20) };
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
@@ -220,7 +195,7 @@ mod test {
         let data = "123456\0";
         let correct_data = get_correct_bytes(data);
 
-        let code = generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
 
         unsafe {
             assert_eq!(correct_data.len(), get_len(code) as usize);
@@ -233,7 +208,7 @@ mod test {
         let data = "123456\0";
         let correct_data = get_correct_bytes(data);
 
-        let code = generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
 
         unsafe {
             let len = get_len(code) as usize;
@@ -254,7 +229,7 @@ mod test {
     fn correct_get_error() {
         let data = c"03\x99\t345";
 
-        let code = generate(data.as_ptr(), c"ITF".as_ptr(), 20);
+        let code = unsafe { generate(data.as_ptr(), c"ITF".as_ptr(), 20) };
 
         unsafe {
             let str_layout = Layout::array::<u8>(3000).unwrap();
@@ -301,9 +276,8 @@ pub mod oracle {
     //! ```sql
     #![doc = include_str!("../examples/declare.sql")]
     //! ```
-    //!
+    //! 
     //! ### Затем можно использовать в форме:
-    //!
     //! ```sql
     #![doc = include_str!("../examples/usage.sql")]
     //! ```
