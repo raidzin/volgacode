@@ -2,8 +2,8 @@
 mod ora_bind;
 
 use crate::ora_bind::{
-    oratext, sword, ub1, ub2, ub4, OCICallbackLobWrite, OCIEnv, OCIError, OCISvcCtx,
-    OCIEXTPROC_SUCCESS,
+    OCICallbackLobWrite, OCIEXTPROC_SUCCESS, OCIEnv, OCIError, OCISvcCtx, oratext, sword, ub1, ub2,
+    ub4,
 };
 
 use std::{
@@ -30,22 +30,12 @@ impl OracleStorage {
     fn set(oracle: Rc<OracleMock>) {
         unsafe { ORACLE.oracle = Some(oracle) }
     }
-
-    pub fn clean() {
-        unsafe {
-            #[allow(static_mut_refs)]
-            let oracle = ORACLE.oracle.take();
-            let oracle = oracle.unwrap();
-            oracle.context.borrow_mut().oracle = None;
-            oracle.lob_locator.borrow_mut().oracle = None;
-        }
-    }
 }
 
 pub struct OracleMock {
     located_mem: RefCell<HashMap<*mut u8, usize>>,
-    context: RefCell<OCIExtProcContext>,
-    lob_locator: RefCell<OCILobLocator>,
+    pub context: RefCell<OCIExtProcContext>,
+    pub lob_locator: RefCell<OCILobLocator>,
 }
 
 impl OracleMock {
@@ -69,6 +59,14 @@ impl OracleMock {
     }
 
     pub fn free(&self) {
+        unsafe {
+            #[allow(static_mut_refs)]
+            ORACLE.oracle.take();
+            self.reset();
+        }
+    }
+
+    fn reset(&self) {
         self.context.borrow_mut().oracle = None;
         self.lob_locator.borrow_mut().oracle = None;
     }
@@ -252,7 +250,7 @@ mod test {
             ociepacm(oracle.context.borrow_mut().as_mut_ptr(), 42);
         }
 
-        OracleStorage::clean();
+        oracle.free();
     }
 
     #[test]
@@ -288,7 +286,7 @@ mod test {
 
         assert_eq!(data, oracle.lob_locator.borrow().inner());
 
-        OracleStorage::clean();
+        oracle.free();
     }
 
     trait AsMutPtr {

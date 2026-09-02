@@ -185,49 +185,35 @@ impl From<ImageError> for GenerationError {
 
 #[cfg(all(test, feature = "test"))]
 mod test {
-    use std::slice;
 
-    use mock_ociextp::{self, InOutRaw, OCIExtProcContext, OCILobLocator};
+    use mock_ociextp::{self, OracleMock};
     use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
 
     use crate::ora_bind::OCIEXTPROC_SUCCESS;
 
     #[test]
     fn test() {
-        let context = OCIExtProcContext::into_raw(OCIExtProcContext::new());
-        let lob_locator = OCILobLocator::into_raw(OCILobLocator::new());
+        let oracle = OracleMock::new();
 
         let code = "12345677654321\0";
 
         let correct_code = get_correct_bytes(code);
 
         let generation_result = super::generate_code(
-            context.cast(),
+            oracle.context.as_ptr().cast(),
             code.as_ptr().cast(),
             1,
             c"ITF".as_ptr().cast(),
             1,
             20,
-            lob_locator.cast(),
+            oracle.lob_locator.as_ptr().cast(),
         );
 
         assert_eq!(generation_result, OCIEXTPROC_SUCCESS);
 
-        let (_, lob_locator) = unsafe {
-            (
-                OCIExtProcContext::from_raw(context),
-                OCILobLocator::from_raw(lob_locator),
-            )
-        };
+        assert_eq!(correct_code.as_ref(), oracle.lob_locator.borrow().inner());
 
-        let (saved_ptr, saved_size) = lob_locator.inner();
-
-        unsafe {
-            assert_eq!(
-                correct_code.as_ref(),
-                slice::from_raw_parts(saved_ptr, saved_size)
-            );
-        }
+        oracle.free();
     }
 
     fn get_correct_bytes(data: &str) -> Box<[u8]> {

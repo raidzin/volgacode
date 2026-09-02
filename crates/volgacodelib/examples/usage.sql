@@ -1,17 +1,13 @@
 DECLARE
-   -- Объявляем типы
+   code_data VARCHAR2(1000);
+   code_type VARCHAR2(1000);
    code_ptr ORA_FFI.POINTERTYPE;
    code_size  PLS_INTEGER;
    raw_buf RAW(100000);
    err_text VARCHAR2(1000);
 BEGIN
-   -- Инициализация библиотеки если не было
-   IF NOT ORA_FFI.is_loaded('volgacodelib') THEN
-      ORA_FFI.load_library('C:\TMP\volgacode\volgacodelib\', 'volgacodelib.dll');
-   END IF;
-
    -- Получаем указатель на сгенерированный код
-   code_ptr := generate_code();
+   code_ptr := generate_code(code_data, code_type, 0);
 
    -- 1. Получить длину
    code_size := get_code_len(code_ptr);

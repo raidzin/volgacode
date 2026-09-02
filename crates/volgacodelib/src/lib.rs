@@ -2,50 +2,37 @@
 #![warn(missing_docs)]
 //! VolgaCodeLib - библиотека созданная штрих-кодов
 //!
-//! ### Инструкция по подключению к [Oracle Forms][oracle]
-//! ### Инструкция по подключению к [C][c]
+//! Инструкция по подключению к [**Oracle Forms**][oracle]
 
+mod code;
+mod error;
+
+pub use code::Code;
+use error::CodeGenerationError;
 use std::{
-    ffi::{CStr, CString, c_char, c_uchar, c_uint},
+    ffi::{CStr, c_char, c_uchar, c_uint},
     ptr,
-    str::Utf8Error,
 };
 
-#[cfg(doc)]
-use volgacode::CodeType;
-use volgacode::{CodeConfig, CodeCreator, CodeSize, VolgaCodeError};
+use volgacode::{CodeConfig, CodeCreator, CodeSize};
 
-/// Результат создания кода
-///
-/// Возвращается функцией [`generate`]. Чтобы получить поля структуры используются методы:
-/// - [`get_len`] - Получить размер ответа
-/// - [`write_to_buf`] - Записать данные в буфер
-/// - [`get_error`] - Получить текст ошибки (если она есть)
-/// - [`free`] - Освободить память выделенную для [Code]
-///
-/// <div class="warning">
-///
-/// ### Важно!
-/// После использования [`Code`] нужно чистить память используя [`free(code)`][free]
-///
-/// </div>
-#[repr(C)]
-#[derive(Debug)]
-pub struct Code {
-    len: u32,
-    data_ptr: *mut c_uchar,
-    err: *mut c_char,
-}
-
-#[unsafe(no_mangle)]
-/// Генерирует PNG изображение штрих-кода
+/// Генерирует PNG изображение штрих-кода - [Code]
 ///
 /// Все строки должны быть **utf-8** и заканчиваться нуль байтом `\0`
 ///
 /// ## Параметры
 /// - `data` - Указатель на строку с данными
-/// - `code_type` - Указатель на строку с типом кода. Варианты есть в [CodeType]
+/// - `code_type` - Указатель на строку с типом кода. Варианты есть в [CodeType][volgacode::CodeType]
 /// - `size` - Размер кода в пикселях
+///
+/// # Примеры
+///
+/// ```rust
+/// use volgacodelib::generate;
+///
+/// let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+/// ```
+#[unsafe(no_mangle)]
 pub extern "C" fn generate(
     data: *const c_char,
     code_type: *const c_char,
@@ -56,11 +43,27 @@ pub extern "C" fn generate(
     Box::into_raw(Box::new(code))
 }
 
-#[unsafe(no_mangle)]
-/// Получить размер ответа
+/// Получить количество байтов в изображении
 ///
 /// ## Параметры
 /// - `code` - Указатель на [Code]
+///
+/// # Примеры
+///
+/// ```rust
+/// # use std::ptr;
+/// # use std::ffi::c_char;
+/// # use volgacodelib::{Code, get_len, generate};
+///
+/// let code = generate(c"123456".as_ptr(), c"itf".as_ptr(), 0);
+///
+/// unsafe {
+///     assert_eq!(get_len(code as *const Code), 345);
+///     assert_eq!(get_len(ptr::null()), 0);
+/// }
+///
+/// ```
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_len(code: *const Code) -> u32 {
     if code.is_null() {
         return 0;
@@ -69,14 +72,14 @@ pub unsafe extern "C" fn get_len(code: *const Code) -> u32 {
     unsafe { (*code).len }
 }
 
-#[unsafe(no_mangle)]
-/// Записать данные в буфер
+/// Записать данные` в буфер
 ///
 /// ## Параметры
 /// - `code` - Указатель на [Code]
 /// - `buf` - Указатель на выходной буфер
 ///
 /// Размер `buf` должен быть не меньше чем длина из функции [`get_len`]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn write_to_buf(code: *const Code, buf: *mut c_uchar) {
     if code.is_null() {
         return;
@@ -88,12 +91,12 @@ pub unsafe extern "C" fn write_to_buf(code: *const Code, buf: *mut c_uchar) {
     }
 }
 
-#[unsafe(no_mangle)]
 /// Получить текст ошибки (если она есть)
 ///
 /// ## Параметры
 /// - `code` - Указатель на [Code]
 /// - `string` - Указатель на выходную строку
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_error(code: *const Code, string: *mut c_char) {
     if code.is_null() {
         return;
@@ -108,52 +111,15 @@ pub unsafe extern "C" fn get_error(code: *const Code, string: *mut c_char) {
     };
 }
 
-#[unsafe(no_mangle)]
 /// Освободить память выделенную для [Code]
 ///
 /// ## Параметры
 /// - `code` - Указатель на [Code]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn free(code: *mut Code) {
     unsafe {
         if !code.is_null() {
             drop(Box::from_raw(code));
-        }
-    }
-}
-
-impl Code {
-    fn new(data: Box<[u8]>) -> Self {
-        Code {
-            len: data.len() as u32,
-            data_ptr: Box::into_raw(data) as *mut u8,
-            err: ptr::null_mut(),
-        }
-    }
-}
-
-impl From<CodeGenerationError> for Code {
-    fn from(err: CodeGenerationError) -> Self {
-        Code {
-            data_ptr: ptr::null_mut(),
-            len: 0,
-            err: encode_str_to_raw(err.text()),
-        }
-    }
-}
-
-impl Drop for Code {
-    fn drop(&mut self) {
-        unsafe {
-            if !self.data_ptr.is_null() {
-                drop(Vec::from_raw_parts(
-                    self.data_ptr,
-                    self.len as usize,
-                    self.len as usize,
-                ));
-            }
-            if !self.err.is_null() {
-                drop(CString::from_raw(self.err));
-            }
         }
     }
 }
@@ -180,41 +146,6 @@ fn _generate_code(
         .generate_bytes()
         .map(Code::new)
         .map_err(CodeGenerationError::from)
-}
-
-enum CodeGenerationError {
-    NoDataError,
-    VolgaCode(VolgaCodeError),
-    Utf8Error(Utf8Error),
-}
-
-impl CodeGenerationError {
-    pub fn text(&self) -> String {
-        match self {
-            CodeGenerationError::NoDataError => "No data provided".to_string(),
-            CodeGenerationError::Utf8Error(err) => format!("Utf-8 err: {err}"),
-            CodeGenerationError::VolgaCode(volga_code_error) => format!("{volga_code_error}"),
-        }
-    }
-}
-
-impl From<Utf8Error> for CodeGenerationError {
-    fn from(value: Utf8Error) -> Self {
-        Self::Utf8Error(value)
-    }
-}
-
-impl From<VolgaCodeError> for CodeGenerationError {
-    fn from(value: VolgaCodeError) -> Self {
-        Self::VolgaCode(value)
-    }
-}
-
-fn encode_str_to_raw(string: String) -> *mut c_char {
-    match CString::new(string) {
-        Ok(c_string) => c_string.into_raw(),
-        Err(_) => ptr::null_mut(),
-    }
 }
 
 #[cfg(test)]
@@ -362,7 +293,7 @@ mod test {
     }
 }
 
-// #[cfg(doc)]
+#[cfg(doc)]
 pub mod oracle {
     //! # Инструкция: Подключение библиотеки в Oracle Forms
     //!
@@ -376,13 +307,4 @@ pub mod oracle {
     //! ```sql
     #![doc = include_str!("../examples/usage.sql")]
     //! ```
-}
-
-// #[cfg(doc)]
-pub mod c {
-    //! # Инструкция: Подключение к Си
-    //!
-    //! ### Подключить заголовочный файл [volgacodelib.h](../volgacodelib.h)
-    //! ```c
-    #![doc = include_str!("../volgacodelib.h")]
 }

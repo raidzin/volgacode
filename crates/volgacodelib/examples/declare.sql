@@ -1,3 +1,8 @@
+-- Инициализация библиотеки если не было
+IF NOT ORA_FFI.is_loaded('volgacodelib') THEN
+   ORA_FFI.load_library('C:\TMP\volgacode\volgacodelib\', 'volgacodelib.dll');
+END IF;
+
 FUNCTION generate_code() RETURN ORA_FFI.POINTERTYPE;
 PRAGMA INTERFACE(C, generate, "generate", CDECL);
 
