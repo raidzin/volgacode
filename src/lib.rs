@@ -52,7 +52,7 @@ impl<'a> CodeCreator<'a> {
         let mut image_buffer = Cursor::new(Vec::new());
 
         image
-            .write_to(&mut image_buffer, ImageFormat::Png)
+            .write_to(&mut image_buffer, ImageFormat::Jpeg)
             .map(|_| image_buffer.into_inner().into_boxed_slice())
             .map_err(Into::into)
     }
