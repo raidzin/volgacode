@@ -26,7 +26,7 @@ typedef struct Code {
 } Code;
 
 /**
- * Генерирует PNG изображение штрих-кода - [Code]
+ * Генерирует JPEG изображение штрих-кода - [Code]
  *
  * Все строки должны быть **utf-8** и заканчиваться нуль байтом `\0`
  *
@@ -63,7 +63,7 @@ struct Code *generate(const char *data,
  * let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
  *
  * unsafe {
- *     assert_eq!(get_len(code as *const Code), 345);
+ *     assert_eq!(get_len(code as *const Code), 1517);
  *     assert_eq!(get_len(ptr::null()), 0);
  * }
  * ```

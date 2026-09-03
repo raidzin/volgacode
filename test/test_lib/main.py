@@ -48,7 +48,7 @@ def main():
     data = "".join(random.choices("1234567890", k=14))
     response = generate_code(data, "itf", 500)
 
-    Path("demo.png").write_bytes(response)
+    Path("demo.jpg").write_bytes(response)
 
 
 if __name__ == "__main__":

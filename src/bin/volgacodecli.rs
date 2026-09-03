@@ -81,10 +81,10 @@ fn generate_one_named<'a>(
 
     let filename = match out_name {
         Some(name) => {
-            if name.contains(".png") {
+            if name.contains(".jpg") {
                 Cow::from(name)
             } else {
-                Cow::from(format!("{name}.png"))
+                Cow::from(format!("{name}.jpg"))
             }
         }
         None => Cow::from(data_code.generate_name()),
@@ -99,7 +99,7 @@ fn generate_one_named<'a>(
 ///
 /// Example usage:
 ///
-/// `volgacodecli --data 12345677654321 --folder images --name my_code.png --size 50`
+/// `volgacodecli --data 12345677654321 --folder images --name my_code.jpg --size 50`
 #[derive(Parser, Debug)]
 #[command(version, about)]
 pub struct VolgaCodeCli {
@@ -119,7 +119,7 @@ pub struct VolgaCodeCli {
 
     /// Output folder
     ///
-    /// Generated file will have the name: "<code_type>_code_<code_data>.png"
+    /// Generated file will have the name: "<code_type>_code_<code_data>.jpg"
     #[arg(long, short, default_value = "./volgacode_generated")]
     pub folder: PathBuf,
 
@@ -166,9 +166,9 @@ mod tests {
 
         assert!(generate(cli).is_ok());
 
-        temp.push("itf_code_12345671234567.png");
+        temp.push("itf_code_12345671234567.jpg");
 
-        assert_png_and_remove(temp);
+        assert_jpg_and_remove(temp);
     }
 
     #[cfg(feature = "bin-test")]
@@ -190,9 +190,9 @@ mod tests {
         command.args(args);
         command.assert().success();
 
-        temp.push("itf_code_12345671234567.png");
+        temp.push("itf_code_12345671234567.jpg");
 
-        assert_png_and_remove(temp);
+        assert_jpg_and_remove(temp);
     }
 
     #[test]
@@ -213,9 +213,9 @@ mod tests {
         command.args(args);
         command.assert().success();
 
-        temp.push("my_image.png");
+        temp.push("my_image.jpg");
 
-        assert_png_and_remove(temp);
+        assert_jpg_and_remove(temp);
     }
 
     #[test]
@@ -237,19 +237,19 @@ mod tests {
         command.args(args);
         command.assert().success();
 
-        temp1.push("itf_code_12345671234567.png");
-        temp2.push("itf_code_76543217654321.png");
+        temp1.push("itf_code_12345671234567.jpg");
+        temp2.push("itf_code_76543217654321.jpg");
 
-        assert_png_and_remove(temp1);
-        assert_png_and_remove(temp2);
+        assert_jpg_and_remove(temp1);
+        assert_jpg_and_remove(temp2);
     }
 
-    fn assert_png_and_remove(path: PathBuf) {
+    fn assert_jpg_and_remove(path: PathBuf) {
         assert!(path.is_file());
         assert!(
             image::load(
                 BufReader::new(File::open(&path).unwrap()),
-                image::ImageFormat::Png
+                image::ImageFormat::Jpeg
             )
             .is_ok()
         );

@@ -1,8 +1,9 @@
 use std::{
-    ffi::{CStr, CString, c_char, c_uchar, c_uint},
+    ffi::{c_char, c_uchar, c_uint, CStr, CString},
     ptr,
 };
 
+use image::ImageFormat;
 use volgacode::{CodeConfig, CodeCreator, CodeSize};
 
 use crate::error::CodeGenerationError;
@@ -49,7 +50,7 @@ impl Code {
         };
 
         CodeCreator::new(data, &config)
-            .generate_bytes()
+            .generate_bytes(ImageFormat::Jpeg)
             .map(Code::new)
             .map_err(CodeGenerationError::from)
     }

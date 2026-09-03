@@ -14,7 +14,7 @@ use std::{
 
 pub use code::Code;
 
-/// Генерирует PNG изображение штрих-кода - [Code]
+/// Генерирует JPEG изображение штрих-кода - [Code]
 ///
 /// Все строки должны быть **utf-8** и заканчиваться нуль байтом `\0`
 ///
@@ -58,7 +58,7 @@ pub unsafe extern "C" fn generate(
 /// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
 ///
 /// unsafe {
-///     assert_eq!(get_len(code as *const Code), 345);
+///     assert_eq!(get_len(code as *const Code), 1517);
 ///     assert_eq!(get_len(ptr::null()), 0);
 /// }
 /// ```
@@ -127,6 +127,7 @@ pub unsafe extern "C" fn free(code: *mut Code) {
 mod test {
     use std::alloc::{self, Layout};
 
+    use image::ImageFormat;
     use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
 
     use super::*;
@@ -263,7 +264,7 @@ mod test {
                 size: CodeSize::from(20),
             },
         )
-        .generate_bytes()
+        .generate_bytes(ImageFormat::Jpeg)
         .unwrap()
     }
 }

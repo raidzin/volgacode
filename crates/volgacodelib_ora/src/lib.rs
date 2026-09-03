@@ -6,7 +6,7 @@ use std::{
     str::Utf8Error,
 };
 
-use image::ImageError;
+use image::{ImageError, ImageFormat};
 use volgacode::{CodeConfig, CodeSize, VolgaCodeError};
 
 use crate::ora_bind::{
@@ -70,7 +70,7 @@ fn _generate_code(
     };
 
     volgacode::CodeCreator::new(data, &config)
-        .generate_bytes()
+        .generate_bytes(ImageFormat::Jpeg)
         .map(|image_bytes| write_to_blob(image_bytes, generated_code, ora_context))?
 }
 
@@ -186,6 +186,7 @@ impl From<ImageError> for GenerationError {
 #[cfg(all(test, feature = "test"))]
 mod test {
 
+    use image::ImageFormat;
     use mock_ociextp::{self, OracleMock};
     use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
 
@@ -224,7 +225,7 @@ mod test {
                 size: CodeSize::from(20),
             },
         )
-        .generate_bytes()
+        .generate_bytes(ImageFormat::Jpeg)
         .unwrap()
     }
 }
