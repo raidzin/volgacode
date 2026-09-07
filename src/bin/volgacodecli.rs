@@ -79,18 +79,11 @@ fn generate_one_named<'a>(
 ) -> Result<(), VolgaCodeError> {
     let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
 
-    let filename = match out_name {
-        Some(name) => {
-            if name.contains(".jpg") {
-                Cow::from(name)
-            } else {
-                Cow::from(format!("{name}.jpg"))
-            }
-        }
-        None => Cow::from(data_code.generate_name()),
-    };
+    let filename = out_name
+        .map(Cow::Borrowed)
+        .unwrap_or_else(|| Cow::Owned(data_code.generate_name()));
 
-    out_folder.push(filename.as_ref());
+    out_folder.push(filename.as_str());
 
     data_code.generate_and_save(out_folder)
 }
@@ -132,7 +125,7 @@ pub struct VolgaCodeCli {
     /// Disable multithreaded
     ///
     /// If the number of codes is > 10 then multithreaded mode is enabled.
-    /// If you need to disable it, use this flag
+    /// If you want to disable it, use this flag
     #[arg(long, short = 'N')]
     pub no_multithread: bool,
 }

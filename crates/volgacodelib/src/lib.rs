@@ -1,4 +1,3 @@
-#![allow(clippy::missing_safety_doc)]
 #![warn(missing_docs)]
 //! VolgaCodeLib - библиотека созданная штрих-кодов
 //!
@@ -8,7 +7,7 @@ mod code;
 mod error;
 
 use std::{
-    ffi::{CStr, c_char, c_uchar, c_uint},
+    ffi::{CStr, c_char, c_uchar},
     ptr,
 };
 
@@ -18,7 +17,7 @@ pub use code::Code;
 ///
 /// Все строки должны быть **utf-8** и заканчиваться нуль байтом `\0`
 ///
-/// ## Параметры
+/// # Параметры
 /// - `data` - Указатель на строку с данными
 /// - `code_type` - Указатель на строку с типом кода. Варианты есть в [CodeType][volgacode::CodeType]
 /// - `size` - Размер кода в пикселях
@@ -30,12 +29,15 @@ pub use code::Code;
 ///
 /// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
 /// ```
+/// # Safety
+///
+/// Данные и тип кода обязательно должны кончаться '\0' байтом
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn generate(
     data: *const c_char,
     code_type: *const c_char,
-    size: c_uint,
-) -> *mut Code {
+    size: u32,
+) -> *const Code {
     unsafe {
         Code::generate(data, code_type, size)
             .unwrap_or_else(Code::err)
@@ -45,7 +47,7 @@ pub unsafe extern "C" fn generate(
 
 /// Получить количество байтов в изображении
 ///
-/// ## Параметры
+/// # Параметры
 /// - `code` - Указатель на [Code]
 ///
 /// # Примеры
@@ -62,22 +64,28 @@ pub unsafe extern "C" fn generate(
 ///     assert_eq!(get_len(ptr::null()), 0);
 /// }
 /// ```
+/// # Safety
+///
+/// Указатель обязан быть на структуру [Code]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn get_len(code: *const Code) -> u32 {
+pub unsafe extern "C" fn get_len(code: *const Code) -> u16 {
     if code.is_null() {
         return 0;
     }
 
-    unsafe { (*code).len }
+    unsafe { (*code).data_len }
 }
 
 /// Записать данные` в буфер
 ///
-/// ## Параметры
+/// # Параметры
 /// - `code` - Указатель на [Code]
 /// - `buf` - Указатель на выходной буфер
 ///
-/// Размер `buf` должен быть не меньше чем длина из функции [`get_len`]
+/// # Safety
+///
+/// - Указатель обязан быть на структуру [Code]
+/// - Размер `buf` должен быть не меньше чем длина из функции [`get_len`]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn write_to_buf(code: *const Code, buf: *mut c_uchar) {
     if code.is_null() {
@@ -86,39 +94,66 @@ pub unsafe extern "C" fn write_to_buf(code: *const Code, buf: *mut c_uchar) {
 
     unsafe {
         let code = &*code;
-        ptr::copy_nonoverlapping(code.data_ptr, buf, code.len as usize);
+        ptr::copy_nonoverlapping(code.data, buf, code.data_len as usize);
     }
+}
+
+/// Получить количество байтов в ошибке
+///
+/// # Параметры
+/// - `code` - Указатель на [Code]
+///
+/// # Safety
+/// Указатель обязан быть на структуру [Code]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn get_err_len(code: *const Code) -> u16 {
+    if code.is_null() {
+        return 0;
+    }
+
+    unsafe { (*code).err_len }
 }
 
 /// Получить текст ошибки (если она есть)
 ///
-/// ## Параметры
+/// # Параметры
 /// - `code` - Указатель на [Code]
 /// - `string` - Указатель на выходную строку
+///
+/// # Safety
+///
+/// - Указатель обязан быть на структуру [Code]
+/// - Размер `str_buf` должен быть не меньше чем длина из функции [`get_err_len`]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn get_error(code: *const Code, string: *mut c_char) {
+pub unsafe extern "C" fn write_err_to_buf(code: *const Code, str_buf: *mut c_char) {
     if code.is_null() {
         return;
     }
 
     unsafe {
-        let err = CStr::from_ptr((*code).err);
+        let code = &*code;
 
-        if !err.is_empty() {
-            ptr::copy_nonoverlapping(err.as_ptr(), string, err.count_bytes() + 1);
+        if code.err_len == 0 {
+            return;
         }
-    };
+
+        let err = CStr::from_ptr(code.err);
+        ptr::copy_nonoverlapping(err.as_ptr(), str_buf, err.count_bytes() + 1);
+    }
 }
 
 /// Освободить память выделенную для [Code]
 ///
-/// ## Параметры
+/// # Параметры
 /// - `code` - Указатель на [Code]
+///
+/// # Safety
+/// Указатель обязан быть на структуру [Code]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn free(code: *mut Code) {
+pub unsafe extern "C" fn free(code: *const Code) {
     unsafe {
         if !code.is_null() {
-            drop(Code::from_raw(code));
+            drop(Code::from_raw(code as *mut Code));
         }
     }
 }
@@ -139,7 +174,7 @@ mod test {
 
         let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
 
-        let data_from_code = unsafe { image_from_ptr((*code).data_ptr, (*code).len as usize) };
+        let data_from_code = unsafe { image_from_ptr((*code).data, (*code).data_len as usize) };
 
         assert_eq!(correct_data, data_from_code);
 
@@ -236,7 +271,7 @@ mod test {
             let str_layout = Layout::array::<u8>(3000).unwrap();
             let buf = alloc::alloc(str_layout);
 
-            get_error(code, buf as *mut i8);
+            write_err_to_buf(code, buf as *mut i8);
 
             let error = CStr::from_ptr(buf as *const i8).to_str().unwrap();
 

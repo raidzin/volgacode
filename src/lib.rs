@@ -149,7 +149,7 @@ impl From<io::Error> for VolgaCodeError {
 impl Display for VolgaCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Generator(err) => write!(f, "Generation error: {err:?}"),
+            Self::Generator(err) => write!(f, "Generation error: {err}"),
             Self::ConvertToJpeg(err) => write!(f, "Image error: {err}"),
             Self::UnknownCodeType(unknown_code) => write!(f, "Unknown code type: {unknown_code}"),
             Self::Io(err) => write!(f, "Io error: {err}"),

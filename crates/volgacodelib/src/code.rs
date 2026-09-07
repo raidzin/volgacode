@@ -1,5 +1,5 @@
 use std::{
-    ffi::{c_char, c_uchar, c_uint, CStr, CString},
+    ffi::{CStr, CString, c_char, c_uchar, c_uint},
     ptr,
 };
 
@@ -11,9 +11,10 @@ use crate::error::CodeGenerationError;
 /// Результат создания кода
 ///
 /// Возвращается функцией [`generate`][crate::generate]. Чтобы получить поля структуры используются методы:
-/// - [`get_len`][crate::get_len] - Получить размер ответа
+/// - [`get_len`][crate::get_len] - Получить длину ответа
 /// - [`write_to_buf`][crate::write_to_buf] - Записать данные в буфер
-/// - [`get_error`][crate::get_error] - Получить текст ошибки (если она есть)
+/// - [`get_err_len`][crate::get_err_len] - Получить длину ошибки
+/// - [`write_err_to_buf`][crate::write_err_to_buf] - Получить текст ошибки (если она есть)
 /// - [`free`][crate::free] - Освободить память выделенную для [Code]
 ///
 /// <div class="warning">
@@ -25,9 +26,10 @@ use crate::error::CodeGenerationError;
 #[repr(C)]
 #[derive(Debug)]
 pub struct Code {
-    pub(super) len: u32,
-    pub(super) data_ptr: *mut c_uchar,
-    pub(super) err: *mut c_char,
+    pub(super) data_len: u16,
+    pub(super) err_len: u16,
+    pub(super) data: *const c_uchar,
+    pub(super) err: *const c_char,
 }
 
 impl Code {
@@ -37,7 +39,10 @@ impl Code {
         size: c_uint,
     ) -> Result<Code, CodeGenerationError> {
         if data.is_null() {
-            return Err(CodeGenerationError::NoDataError);
+            return Err(CodeGenerationError::NoData);
+        }
+        if code_type.is_null() {
+            return Err(CodeGenerationError::NoCodeType);
         }
 
         let data = unsafe { CStr::from_ptr(data).to_str()? };
@@ -56,18 +61,21 @@ impl Code {
     }
 
     pub(super) fn err(err: CodeGenerationError) -> Self {
+        let err_text = err.text();
         Code {
-            data_ptr: ptr::null_mut(),
-            len: 0,
-            err: err_text_to_raw(err.text()),
+            data_len: 0,
+            err_len: err_text.len() as u16,
+            data: ptr::null(),
+            err: err_text_to_raw(err_text),
         }
     }
 
     fn new(data: Box<[u8]>) -> Self {
         Code {
-            len: data.len() as u32,
-            data_ptr: Box::into_raw(data) as *mut u8,
-            err: ptr::null_mut(),
+            data_len: data.len() as u16,
+            err_len: 0,
+            data: Box::into_raw(data) as *mut u8,
+            err: ptr::null(),
         }
     }
 
@@ -84,15 +92,15 @@ impl Code {
 impl Drop for Code {
     fn drop(&mut self) {
         unsafe {
-            if !self.data_ptr.is_null() {
+            if !self.data.is_null() {
                 drop(Vec::from_raw_parts(
-                    self.data_ptr,
-                    self.len as usize,
-                    self.len as usize,
+                    self.data as *mut u8,
+                    self.data_len as usize,
+                    self.data_len as usize,
                 ));
             }
             if !self.err.is_null() {
-                drop(CString::from_raw(self.err));
+                drop(CString::from_raw(self.err as *mut c_char));
             }
         }
     }
@@ -102,4 +110,18 @@ fn err_text_to_raw(string: String) -> *mut c_char {
     CString::new(string)
         .expect("Found `\\0` byte in err text")
         .into_raw()
+}
+
+#[cfg(test)]
+mod test {
+    use std::ptr;
+
+    use super::*;
+
+    #[test]
+    fn creation_without_code_type() {
+        let code = unsafe { Code::generate(c"1234".as_ptr(), ptr::null(), 0) };
+
+        assert!(code.is_err());
+    }
 }

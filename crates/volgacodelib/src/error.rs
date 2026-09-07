@@ -3,7 +3,8 @@ use std::str::Utf8Error;
 use volgacode::VolgaCodeError;
 
 pub enum CodeGenerationError {
-    NoDataError,
+    NoData,
+    NoCodeType,
     VolgaCode(VolgaCodeError),
     Utf8Error(Utf8Error),
 }
@@ -11,9 +12,10 @@ pub enum CodeGenerationError {
 impl CodeGenerationError {
     pub fn text(&self) -> String {
         match self {
-            CodeGenerationError::NoDataError => "No data provided".to_string(),
-            CodeGenerationError::Utf8Error(err) => format!("Utf-8 err: {err}"),
-            CodeGenerationError::VolgaCode(volga_code_error) => format!("{volga_code_error}"),
+            Self::NoData => "No data provided".to_string(),
+            Self::NoCodeType => "No code_type provided".to_string(),
+            Self::Utf8Error(err) => format!("Utf-8 err: {err}"),
+            Self::VolgaCode(volga_code_error) => format!("{volga_code_error}"),
         }
     }
 }

@@ -4,10 +4,10 @@ use bindgen::MacroTypeVariation;
 
 const GENERATED_FILE: &str = "src/ora_bind.rs";
 
-const OCIEXTP_LIB: &str = "C:\\libs\\instantclient_23_26\\sdk\\include\\ociextp.h";
-const ORA_INCLUDE: &str = "C:\\libs\\instantclient_23_26\\sdk\\include";
-const OCI_LIB_PATH: &str = "C:\\libs\\instantclient_23_26\\sdk\\lib\\msvc";
-const CLANG_PATH: &str = "C:\\libs\\clang+llvm-22.1.0-x86_64-pc-windows-msvc\\bin";
+const OCIEXTP_LIB: &str = r"C:\libs\instantclient_23_26\sdk\include\ociextp.h";
+const ORA_INCLUDE: &str = r"C:\libs\instantclient_23_26\sdk\include";
+const OCI_LIB_PATH: &str = r"C:\libs\instantclient_23_26\sdk\lib\msvc";
+const CLANG_PATH: &str = r"C:\libs\clang+llvm-22.1.0-x86_64-pc-windows-msvc\bin";
 
 const ALLOWS: &str = "\
 #![allow(
