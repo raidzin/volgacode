@@ -1,12 +1,12 @@
 use std::{
     ffi::{CStr, CString, c_char, c_uchar, c_uint},
     ptr,
+    str::Utf8Error,
 };
 
 use image::ImageFormat;
-use volgacode::{CodeConfig, CodeCreator, CodeSize};
-
-use crate::error::CodeGenerationError;
+use thiserror::Error;
+use volgacode::{CodeConfig, CodeCreator, VolgaCodeError};
 
 /// Результат создания кода
 ///
@@ -26,8 +26,8 @@ use crate::error::CodeGenerationError;
 #[repr(C)]
 #[derive(Debug)]
 pub struct Code {
-    pub(super) data_len: u16,
-    pub(super) err_len: u16,
+    pub(super) data_len: u32,
+    pub(super) err_len: u32,
     pub(super) data: *const c_uchar,
     pub(super) err: *const c_char,
 }
@@ -49,10 +49,7 @@ impl Code {
 
         let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
 
-        let config = CodeConfig {
-            code_type,
-            size: CodeSize::from(size),
-        };
+        let config = CodeConfig::new_for(code_type).with_size(Some(size));
 
         CodeCreator::new(data, &config)
             .generate_bytes(ImageFormat::Jpeg)
@@ -61,18 +58,20 @@ impl Code {
     }
 
     pub(super) fn err(err: CodeGenerationError) -> Self {
-        let err_text = err.text();
+        let err_text = err.to_string();
         Code {
             data_len: 0,
-            err_len: err_text.len() as u16,
+            err_len: err_text.len() as u32,
             data: ptr::null(),
-            err: err_text_to_raw(err_text),
+            err: CString::new(err_text)
+                .unwrap_or(cr"Cant display error: found `\0` byte in err text".into())
+                .into_raw(),
         }
     }
 
     fn new(data: Box<[u8]>) -> Self {
         Code {
-            data_len: data.len() as u16,
+            data_len: data.len() as u32,
             err_len: 0,
             data: Box::into_raw(data) as *mut u8,
             err: ptr::null(),
@@ -106,10 +105,16 @@ impl Drop for Code {
     }
 }
 
-fn err_text_to_raw(string: String) -> *mut c_char {
-    CString::new(string)
-        .expect("Found `\\0` byte in err text")
-        .into_raw()
+#[derive(Debug, Error)]
+pub enum CodeGenerationError {
+    #[error("No data provided")]
+    NoData,
+    #[error("No code_type provided")]
+    NoCodeType,
+    #[error("Utf-8 err: {0}")]
+    Utf8Error(#[from] Utf8Error),
+    #[error("{0}")]
+    VolgaCode(#[from] VolgaCodeError),
 }
 
 #[cfg(test)]

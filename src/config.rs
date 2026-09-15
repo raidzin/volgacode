@@ -1,43 +1,75 @@
 use std::str::FromStr;
 
-#[cfg(feature = "cli")]
+#[cfg(feature = "clap")]
 use clap::ValueEnum;
 
 use crate::VolgaCodeError;
 
 /// Параметры генерации кода
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CodeConfig {
-    /// Тип кода
-    pub code_type: CodeType,
-    /// размер кода в пикселях
-    pub size: CodeSize,
+    code_type: CodeType,
+    size: CodeSize,
 }
 
 impl CodeConfig {
-    /// Создать параметры по умолчанию
-    pub fn new() -> Self {
-        Default::default()
+    /// Создать параметры по умолчанию для штрихкода типа [CodeType]
+    pub fn new_for(code_type: CodeType) -> Self {
+        Self {
+            code_type,
+            size: CodeSize::default_for(code_type),
+        }
+    }
+    /// Тип кода
+    pub fn code_type(&self) -> &CodeType {
+        &self.code_type
+    }
+
+    /// Размер кода в пикселях
+    pub fn size(&self) -> u32 {
+        self.size.into()
+    }
+
+    /// Установить размер кода
+    pub fn with_size(mut self, size: Option<u32>) -> Self {
+        match size {
+            Some(size) if size > 0 => self.size = CodeSize(size),
+            Some(_) => (),
+            None => (),
+        };
+        self
     }
 }
 
-#[derive(Clone, Default, Debug, strum::Display)]
-#[cfg_attr(feature = "cli", derive(ValueEnum))]
 /// Поддерживаемые типы штрих-кодов
+#[derive(Clone, Copy, Default, Debug, strum::Display, strum::EnumIter)]
+#[non_exhaustive]
 pub enum CodeType {
     /// ITF штрих-код
     #[default]
     Itf,
+    /// Code128 штрих-код c набором символов [Code128Charset]
+    #[strum(to_string = "code128{0}")]
+    Code128(Code128Charset),
 }
 
-impl CodeType {
-    /// Конвертировать в строку
-    ///
-    /// Соответствует названию в нижнем регистре
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            CodeType::Itf => "itf",
-        }
+#[cfg(feature = "clap")]
+impl ValueEnum for CodeType {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[
+            CodeType::Itf,
+            CodeType::Code128(Code128Charset::A),
+            CodeType::Code128(Code128Charset::B),
+            CodeType::Code128(Code128Charset::C),
+        ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        let value = self.to_string();
+        let variant = clap::builder::PossibleValue::new(&value)
+            .alias(value.to_lowercase())
+            .alias(value.to_uppercase());
+        Some(variant)
     }
 }
 
@@ -47,17 +79,36 @@ impl TryFrom<&str> for CodeType {
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value.to_lowercase().as_str() {
             "itf" => Ok(CodeType::Itf),
+            "code128::a" => Ok(CodeType::Code128(Code128Charset::A)),
+            "code128::b" => Ok(CodeType::Code128(Code128Charset::B)),
+            "code128::c" => Ok(CodeType::Code128(Code128Charset::C)),
             _ => Err(VolgaCodeError::UnknownCodeType(value.to_owned())),
         }
     }
 }
 
+/// Набор символов Code128
+#[derive(Debug, Clone, Copy, strum::Display, Default)]
+pub enum Code128Charset {
+    #[default]
+    /// Cимволы в формате ASCII от 00 до 95, специальные символы и символы FNC 1-4
+    A,
+    /// Cимволы в формате ASCII от 32 до 127, специальные символы и символы FNC 1-4
+    B,
+    /// Числа от 00 до 99 и символ FNC 1
+    C,
+}
+
 #[derive(Debug, Clone, Copy)]
-/// Размер кода (пиксели)
-pub struct CodeSize(u32);
+struct CodeSize(u32);
 
 impl CodeSize {
-    const DEFAULT_CODE_SIZE: u32 = 50;
+    pub fn default_for(code_type: CodeType) -> Self {
+        match code_type {
+            CodeType::Itf => Self(50),
+            CodeType::Code128(_) => Self(75),
+        }
+    }
 }
 
 impl From<CodeSize> for u32 {
@@ -66,17 +117,6 @@ impl From<CodeSize> for u32 {
     }
 }
 
-impl From<u32> for CodeSize {
-    fn from(value: u32) -> Self {
-        if value > 0 {
-            CodeSize(value)
-        } else {
-            CodeSize::default()
-        }
-    }
-}
-
-#[cfg(feature = "cli")]
 impl FromStr for CodeSize {
     type Err = <u32 as FromStr>::Err;
 
@@ -90,11 +130,5 @@ impl TryFrom<&str> for CodeSize {
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         Ok(Self(value.parse()?))
-    }
-}
-
-impl Default for CodeSize {
-    fn default() -> Self {
-        Self(Self::DEFAULT_CODE_SIZE)
     }
 }

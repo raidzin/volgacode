@@ -1,8 +1,6 @@
 {
   "language": "en,ru",
-  "import": [
-    "https://cdn.jsdelivr.net/npm/@cspell/dict-ru_ru/cspell-ext.json"
-  ],
+  "import": ["https://cdn.jsdelivr.net/npm/@cspell/dict-ru_ru/cspell-ext.json"],
   "words": [
     "barcoders",
     "xdim",
@@ -37,6 +35,15 @@
     "oratext",
     "volgacodecli",
     "Goncharuk",
-    "Alexey"
-  ],
+    "Alexey",
+    "instantclient",
+    "LIBCLANG",
+    "линковки",
+    "msvc",
+    "биндингов",
+    "биндинг",
+    "аллокатора",
+    "rustc",
+    "rustup"
+  ]
 }

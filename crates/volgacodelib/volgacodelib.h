@@ -21,8 +21,8 @@
  * </div>
  */
 typedef struct Code {
-  uint16_t data_len;
-  uint16_t err_len;
+  uint32_t data_len;
+  uint32_t err_len;
   const unsigned char *data;
   const char *err;
 } Code;
@@ -76,7 +76,7 @@ const struct Code *generate(const char *data,
  *
  * Указатель обязан быть на структуру [Code]
  */
-uint16_t get_len(const struct Code *code);
+uint32_t get_len(const struct Code *code);
 
 /**
  * Записать данные` в буфер
@@ -102,7 +102,7 @@ void write_to_buf(const struct Code *code,
  * # Safety
  * Указатель обязан быть на структуру [Code]
  */
-uint16_t get_err_len(const struct Code *code);
+uint32_t get_err_len(const struct Code *code);
 
 /**
  * Получить текст ошибки (если она есть)

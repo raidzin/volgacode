@@ -1,59 +1,84 @@
+#![feature(allocator_api)]
 #![allow(clippy::missing_safety_doc, dead_code)]
-mod ora_bind;
 
-use std::{
-    alloc::{self, Layout},
-    cell::RefCell,
-    collections::HashMap,
-    ffi::c_void,
-    ptr,
-    rc::Rc,
-    slice,
+mod alloc_mock;
+
+use std::{boxed, cell::RefCell, collections, ffi::c_void, hash::RandomState, ptr, rc, slice, vec};
+
+pub use ociextp::{
+    OCI_ONE_PIECE, OCICallbackLobWrite, OCIEXTPROC_ERROR, OCIEXTPROC_SUCCESS, OCIEnv, OCIError,
+    OCISvcCtx, SQLCS_IMPLICIT, oratext, sword, ub1, ub2, ub4,
 };
+use uuid::Uuid;
 
-use crate::ora_bind::{
-    OCICallbackLobWrite, OCIEXTPROC_SUCCESS, OCIEnv, OCIError, OCISvcCtx, oratext, sword, ub1, ub2,
-    ub4,
-};
+use crate::alloc_mock::BumpAllocator;
 
-static mut ORACLE: OracleStorage = OracleStorage::new();
+pub static mut ORACLE: OracleStorage = OracleStorage::new();
+static ALLOC: BumpAllocator = BumpAllocator::new();
 
-struct OracleStorage {
-    oracle: Option<Rc<OracleMock>>,
+type HashMap<K, V> = collections::HashMap<K, V, RandomState, &'static BumpAllocator>;
+type Rc<T> = rc::Rc<T, &'static BumpAllocator>;
+type Box<T> = boxed::Box<T, &'static BumpAllocator>;
+type Vec<T> = vec::Vec<T, &'static BumpAllocator>;
+type OraMock = Rc<OracleMock>;
+
+pub struct OracleStorage {
+    pub oracle: Option<OraMock>,
 }
 
 impl OracleStorage {
-    pub const fn new() -> Self {
+    const fn new() -> Self {
         OracleStorage { oracle: None }
     }
 
-    fn set(oracle: Rc<OracleMock>) {
+    unsafe fn is_init() -> sword {
+        unsafe {
+            #[allow(static_mut_refs)]
+            if ORACLE.oracle.is_some() {
+                OCIEXTPROC_SUCCESS
+            } else {
+                OCIEXTPROC_ERROR
+            }
+        }
+    }
+
+    unsafe fn set(oracle: OraMock) {
         unsafe { ORACLE.oracle = Some(oracle) }
     }
 }
 
+#[repr(Rust, packed(8))]
 pub struct OracleMock {
     located_mem: RefCell<HashMap<*mut u8, usize>>,
+    owned_mem: RefCell<HashMap<Uuid, *mut u8>>,
     pub context: RefCell<OCIExtProcContext>,
     pub lob_locator: RefCell<OCILobLocator>,
 }
 
 impl OracleMock {
-    pub fn new() -> Rc<Self> {
-        let located_mem = RefCell::new(HashMap::new());
+    pub fn new() -> OraMock {
+        let located_mem = RefCell::new(HashMap::new_in(&ALLOC));
+        let owned_mem = RefCell::new(HashMap::new_in(&ALLOC));
         let context = RefCell::new(OCIExtProcContext::new());
         let lob_locator = RefCell::new(OCILobLocator::new());
 
-        let oracle = Rc::new(OracleMock {
-            located_mem,
-            context,
-            lob_locator,
-        });
+        let oracle = Rc::try_new_in(
+            OracleMock {
+                located_mem,
+                owned_mem,
+                context,
+                lob_locator,
+            },
+            &ALLOC,
+        )
+        .unwrap();
 
         oracle.context.borrow_mut().oracle = Some(oracle.clone());
         oracle.lob_locator.borrow_mut().oracle = Some(oracle.clone());
 
-        OracleStorage::set(oracle.clone());
+        unsafe {
+            OracleStorage::set(oracle.clone());
+        }
 
         oracle
     }
@@ -72,59 +97,47 @@ impl OracleMock {
     }
 
     fn alloc(&self, amount: usize) -> *mut u8 {
-        let layout = Layout::array::<u8>(amount).unwrap();
-
-        let allocated_ptr = unsafe { alloc::alloc(layout) };
+        let allocated_ptr = Vec::<u8>::with_capacity_in(amount, &ALLOC).leak().as_ptr() as *mut u8;
 
         self.located_mem.borrow_mut().insert(allocated_ptr, amount);
 
         allocated_ptr
     }
 
-    fn write(&self, data_ptr: *mut u8, amount: usize) -> *mut u8 {
+    unsafe fn write(&self, data_ptr: *mut u8, amount: usize, owner: Uuid) -> *mut u8 {
         unsafe {
-            let ptr_in_context = self.get_by_size(amount).unwrap();
+            let ptr_in_context = self.alloc(amount);
             ptr::copy(data_ptr, ptr_in_context, amount);
+            self.owned_mem.borrow_mut().insert(owner, ptr_in_context);
+
             ptr_in_context
         }
     }
 
-    fn get_by_size(&self, size: usize) -> Option<*mut u8> {
-        self.located_mem
-            .borrow()
-            .iter()
-            .find_map(|(k, v)| if *v == size { Some(*k) } else { None })
+    fn get_by_owner(&self, owner: &Uuid) -> Option<*mut u8> {
+        self.owned_mem.borrow().get(owner).copied()
     }
 
-    fn slice_from_ptr(&self, data_ptr: *mut u8) -> Option<&[u8]> {
+    fn get_owned(&self, owner: &Uuid) -> Option<&[u8]> {
         unsafe {
+            let ptr = self.get_by_owner(owner)?;
+
             self.located_mem
                 .borrow()
-                .get(&data_ptr)
-                .map(|&len| slice::from_raw_parts(data_ptr, len))
-        }
-    }
-}
-
-impl Drop for OracleMock {
-    fn drop(&mut self) {
-        for (&data_ptr, &amount) in self.located_mem.borrow_mut().iter() {
-            unsafe {
-                let layout = Layout::array::<u8>(amount).unwrap();
-                alloc::dealloc(data_ptr, layout);
-            }
+                .get(&ptr)
+                .map(|&len| slice::from_raw_parts(ptr, len))
         }
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ociepgoe(
+pub unsafe extern "C" fn ociepgoe(
     _with_context: *mut OCIExtProcContext,
     _envh: *mut *mut OCIEnv,
     _svch: *mut *mut OCISvcCtx,
     _errh: *mut *mut OCIError,
 ) -> sword {
-    OCIEXTPROC_SUCCESS
+    unsafe { OracleStorage::is_init() }
 }
 
 /// Allocate mem in context
@@ -142,23 +155,25 @@ pub unsafe extern "C" fn OCILobWrite(
     locp: *mut OCILobLocator,
     _amtp: *mut ub4,
     _offset: ub4,
-    bufp: *mut ::std::os::raw::c_void,
+    bufp: *mut std::ffi::c_void,
     buflen: ub4,
     _piece: ub1,
-    _ctxp: *mut ::std::os::raw::c_void,
+    _ctxp: *mut std::ffi::c_void,
     _cbfp: OCICallbackLobWrite,
     _csid: ub2,
     _csfrm: ub1,
 ) -> sword {
-    let locator = unsafe { &mut *locp };
+    let locator = unsafe { &mut ptr::read_unaligned(locp) };
 
-    locator.write_data(bufp as *mut u8, buflen as usize);
+    unsafe {
+        locator.write_data(bufp as *mut u8, buflen as usize);
+    }
 
     OCIEXTPROC_SUCCESS
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ociepmsg(
+pub unsafe extern "C" fn ociepmsg(
     _with_context: *mut OCIExtProcContext,
     _error_number: ::std::os::raw::c_int,
     _error_message: *mut oratext,
@@ -168,7 +183,7 @@ pub extern "C" fn ociepmsg(
 }
 
 pub struct OCIExtProcContext {
-    oracle: Option<Rc<OracleMock>>,
+    oracle: Option<OraMock>,
 }
 
 impl OCIExtProcContext {
@@ -188,28 +203,29 @@ impl Default for OCIExtProcContext {
 }
 
 pub struct OCILobLocator {
-    oracle: Option<Rc<OracleMock>>,
-    mem_ptr: *mut u8,
+    oracle: Option<OraMock>,
+    uuid: Uuid,
 }
 
 impl OCILobLocator {
     fn new() -> Self {
         OCILobLocator {
             oracle: None,
-            mem_ptr: ptr::null_mut(),
+            uuid: Uuid::new_v4(),
         }
     }
 
-    fn write_data(&mut self, data_ptr: *mut u8, amount: usize) {
-        self.mem_ptr = self.oracle.as_ref().unwrap().write(data_ptr, amount);
+    unsafe fn write_data(&mut self, data_ptr: *mut u8, amount: usize) {
+        unsafe {
+            self.oracle
+                .as_ref()
+                .unwrap()
+                .write(data_ptr, amount, self.uuid);
+        }
     }
 
     pub fn inner(&self) -> &[u8] {
-        self.oracle
-            .as_ref()
-            .unwrap()
-            .slice_from_ptr(self.mem_ptr)
-            .unwrap()
+        self.oracle.as_ref().unwrap().get_owned(&self.uuid).unwrap()
     }
 }
 
@@ -221,11 +237,12 @@ impl Default for OCILobLocator {
 
 pub trait InOutRaw<T> {
     fn into_raw(inner: T) -> *mut T {
-        Box::into_raw(Box::new(inner))
+        let (ptr, _) = Box::into_raw_with_allocator(Box::new_in(inner, &ALLOC));
+        ptr
     }
 
     unsafe fn from_raw(self_ptr: *mut T) -> T {
-        unsafe { *Box::from_raw(self_ptr) }
+        unsafe { *Box::from_raw_in(self_ptr, &ALLOC) }
     }
 }
 
@@ -236,8 +253,9 @@ impl<T> InOutRaw<T> for OCILobLocator {}
 mod test {
     use std::ffi::{c_uchar, c_uint};
 
+    use ociextp::{OCI_ONE_PIECE, SQLCS_IMPLICIT};
+
     use super::*;
-    use crate::ora_bind::{OCI_ONE_PIECE, SQLCS_IMPLICIT};
 
     #[cfg(miri)]
     #[test]
@@ -258,14 +276,6 @@ mod test {
         let data = &[1u8; 15];
         let data_len = data.len();
 
-        let context_data_ptr = unsafe {
-            let context_data_ptr =
-                ociepacm(oracle.context.borrow_mut().as_mut_ptr(), data_len) as *mut u8;
-            ptr::copy(data as *const u8, context_data_ptr, data_len);
-
-            context_data_ptr as *mut c_void
-        };
-
         unsafe {
             OCILobWrite(
                 ptr::null_mut(),
@@ -273,7 +283,7 @@ mod test {
                 oracle.lob_locator.as_ptr(),
                 &mut (data_len as u32),
                 1,
-                context_data_ptr,
+                (data as *const u8) as *mut c_void,
                 data_len as c_uint,
                 OCI_ONE_PIECE as c_uchar,
                 ptr::null_mut(),

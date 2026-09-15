@@ -1,6 +1,6 @@
-use barcoders::sym::tf::TF;
+use barcoders::sym::{code128::Code128, tf::TF};
 
-use crate::{CodeGenerator, VolgaCodeError};
+use crate::{CodeGenerator, VolgaCodeError, config::Code128Charset};
 
 pub struct ItfBarcode;
 
@@ -10,9 +10,46 @@ impl ItfBarcode {
     }
 }
 
-impl<'a> CodeGenerator<'a> for ItfBarcode {
-    fn generate(&self, data: &str) -> Result<Vec<u8>, VolgaCodeError> {
+impl<DataT> CodeGenerator<DataT> for ItfBarcode
+where
+    DataT: AsRef<str>,
+{
+    fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError> {
         TF::interleaved(data)
+            .map(|barcode| barcode.encode())
+            .map_err(Into::into)
+    }
+}
+
+pub struct Code128Barcode(Code128Charset);
+
+impl Code128Barcode {
+    pub fn new(charset: Code128Charset) -> Self {
+        Code128Barcode(charset)
+    }
+
+    /// Adds charset selection symbol for generation [code128][barcoders::sym::code128]
+    fn add_charset(&self, mut data: String) -> String {
+        let charset_marker = match self.0 {
+            Code128Charset::A => 'À',
+            Code128Charset::B => 'Ɓ',
+            Code128Charset::C => 'Ć',
+        };
+
+        data.insert(0, charset_marker);
+
+        data
+    }
+}
+
+impl<DataT> CodeGenerator<DataT> for Code128Barcode
+where
+    DataT: AsRef<str>,
+{
+    fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError> {
+        let data = self.add_charset(data.as_ref().into());
+
+        Code128::new(data)
             .map(|barcode| barcode.encode())
             .map_err(Into::into)
     }

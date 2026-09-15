@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 use std::{
     borrow::Cow,
     fs,
@@ -7,7 +9,7 @@ use std::{
 
 use clap::Parser;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType, VolgaCodeError};
+use volgacode::{CodeConfig, CodeCreator, CodeType, VolgaCodeError};
 
 fn main() {
     if let Err(err) = generate(VolgaCodeCli::parse()) {
@@ -23,16 +25,15 @@ fn generate(cli: VolgaCodeCli) -> Result<(), VolgaCodeError> {
         ));
     }
 
-    let config = CodeConfig {
-        code_type: cli.r#type,
-        size: cli.size,
-    };
+    let config = CodeConfig::new_for(cli.r#type).with_size(cli.size);
 
     fs::create_dir_all(&cli.folder)?;
 
     if cli.name.is_some() && cli.data.len() == 1 {
         generate_one_named(
-            cli.data.first().unwrap(),
+            cli.data.first().ok_or(VolgaCodeError::Config(
+                "No data provided for generation".to_string(),
+            ))?,
             &config,
             cli.folder.clone(),
             cli.name.as_ref(),
@@ -42,10 +43,10 @@ fn generate(cli: VolgaCodeCli) -> Result<(), VolgaCodeError> {
     }
 }
 
-fn generate_many<'a>(
-    codes_data: &'a [String],
-    config: &'a CodeConfig,
-    out_folder: &'a Path,
+fn generate_many(
+    codes_data: &[String],
+    config: &CodeConfig,
+    out_folder: &Path,
     no_multithread: bool,
 ) -> Result<(), VolgaCodeError> {
     if no_multithread || codes_data.len() <= 10 {
@@ -59,25 +60,25 @@ fn generate_many<'a>(
     }
 }
 
-fn generate_one<'a>(
-    code_data: &'a str,
-    config: &'a CodeConfig,
+fn generate_one(
+    code_data: &str,
+    config: &CodeConfig,
     mut out_folder: PathBuf,
 ) -> Result<(), VolgaCodeError> {
-    let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
+    let data_code = CodeCreator::new(code_data, config);
 
     out_folder.push(data_code.generate_name());
 
     data_code.generate_and_save(out_folder)
 }
 
-fn generate_one_named<'a>(
-    code_data: &'a str,
-    config: &'a CodeConfig,
+fn generate_one_named(
+    code_data: &str,
+    config: &CodeConfig,
     mut out_folder: PathBuf,
     out_name: Option<&String>,
 ) -> Result<(), VolgaCodeError> {
-    let data_code: CodeCreator<'a> = CodeCreator::new(code_data, config);
+    let data_code = CodeCreator::new(code_data, config);
 
     let filename = out_name
         .map(Cow::Borrowed)
@@ -107,8 +108,8 @@ pub struct VolgaCodeCli {
     pub r#type: CodeType,
 
     /// Code height [pixels]
-    #[arg(long, short, default_value = "50")]
-    pub size: CodeSize,
+    #[arg(long, short)]
+    pub size: Option<u32>,
 
     /// Output folder
     ///
@@ -130,8 +131,10 @@ pub struct VolgaCodeCli {
     pub no_multithread: bool,
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(miri)))]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
     use std::{
         env::temp_dir,
         fs::{self, File},
@@ -139,7 +142,6 @@ mod tests {
         path::PathBuf,
     };
 
-    #[cfg(feature = "bin-test")]
     use assert_cmd::Command;
 
     use crate::{VolgaCodeCli, generate};
@@ -164,17 +166,15 @@ mod tests {
         assert_jpg_and_remove(temp);
     }
 
-    #[cfg(feature = "bin-test")]
-    const BIN_NAME: &str = "volgacodecli";
+    const BIN_NAME: &str = "volgacode_cli";
 
     #[test]
-    #[cfg(feature = "bin-test")]
     fn bin_barcode_generation() {
         let mut temp = temp_dir();
 
         let args = [
             "--data",
-            "12345671234567",
+            "12345671234577",
             "--folder",
             temp.to_str().unwrap(),
         ];
@@ -183,13 +183,12 @@ mod tests {
         command.args(args);
         command.assert().success();
 
-        temp.push("itf_code_12345671234567.jpg");
+        temp.push("itf_code_12345671234577.jpg");
 
         assert_jpg_and_remove(temp);
     }
 
     #[test]
-    #[cfg(feature = "bin-test")]
     fn bin_barcode_generation_with_name() {
         let mut temp = temp_dir();
 
@@ -199,7 +198,7 @@ mod tests {
             "--folder",
             temp.to_str().unwrap(),
             "--name",
-            "my_image",
+            "my_image.jpg",
         ];
 
         let mut command = Command::cargo_bin(BIN_NAME).unwrap();
@@ -212,7 +211,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "bin-test")]
     fn bin_multiple_barcode_generation() {
         let mut temp1 = temp_dir();
         let mut temp2 = temp1.clone();

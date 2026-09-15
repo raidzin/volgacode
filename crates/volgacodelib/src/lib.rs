@@ -1,10 +1,10 @@
-#![warn(missing_docs)]
 //! VolgaCodeLib - библиотека созданная штрих-кодов
 //!
 //! [Инструкция по подключению к **Oracle Forms**][oracle]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![warn(missing_docs)]
 
 mod code;
-mod error;
 
 use std::{
     ffi::{CStr, c_char, c_uchar},
@@ -68,7 +68,7 @@ pub unsafe extern "C" fn generate(
 ///
 /// Указатель обязан быть на структуру [Code]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn get_len(code: *const Code) -> u16 {
+pub unsafe extern "C" fn get_len(code: *const Code) -> u32 {
     if code.is_null() {
         return 0;
     }
@@ -106,7 +106,7 @@ pub unsafe extern "C" fn write_to_buf(code: *const Code, buf: *mut c_uchar) {
 /// # Safety
 /// Указатель обязан быть на структуру [Code]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn get_err_len(code: *const Code) -> u16 {
+pub unsafe extern "C" fn get_err_len(code: *const Code) -> u32 {
     if code.is_null() {
         return 0;
     }
@@ -160,10 +160,12 @@ pub unsafe extern "C" fn free(code: *const Code) {
 
 #[cfg(test)]
 mod test {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
     use std::alloc::{self, Layout};
 
     use image::ImageFormat;
-    use volgacode::{CodeConfig, CodeCreator, CodeSize, CodeType};
+    use volgacode::{CodeConfig, CodeCreator, CodeType};
 
     use super::*;
 
@@ -294,10 +296,7 @@ mod test {
     fn get_correct_bytes(data: &str) -> Box<[u8]> {
         CodeCreator::new(
             data,
-            &CodeConfig {
-                code_type: CodeType::Itf,
-                size: CodeSize::from(20),
-            },
+            &CodeConfig::new_for(CodeType::Itf).with_size(Some(20)),
         )
         .generate_bytes(ImageFormat::Jpeg)
         .unwrap()

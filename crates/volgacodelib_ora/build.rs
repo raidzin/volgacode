@@ -1,51 +1,46 @@
-use std::env;
+use std::{env, path::PathBuf};
 
-use bindgen::MacroTypeVariation;
-
-const GENERATED_FILE: &str = "src/ora_bind.rs";
-
-const OCIEXTP_LIB: &str = r"C:\libs\instantclient_23_26\sdk\include\ociextp.h";
-const ORA_INCLUDE: &str = r"C:\libs\instantclient_23_26\sdk\include";
-const OCI_LIB_PATH: &str = r"C:\libs\instantclient_23_26\sdk\lib\msvc";
-const CLANG_PATH: &str = r"C:\libs\clang+llvm-22.1.0-x86_64-pc-windows-msvc\bin";
-
-const ALLOWS: &str = "\
-#![allow(
-    unused,
-    non_upper_case_globals,
-    non_camel_case_types,
-    non_snake_case,
-    clippy::upper_case_acronyms
-)]
-";
+#[cfg(target_os = "windows")]
+const USER_DIR: &str = env!("HOMEPATH");
+#[cfg(not(target_os = "windows"))]
+const USER_DIR: &str = env!("HOME");
 
 fn main() {
-    println!("cargo::rerun-if-changed={OCIEXTP_LIB}");
-
-    unsafe {
-        env::set_var("LIBCLANG_PATH", CLANG_PATH);
+    if env::var("CARGO_FEATURE_TEST").is_ok() {
+        println!("cargo::warning=Skip OCI linking");
+        return;
     }
 
-    bindgen::Builder::default()
-        .header(OCIEXTP_LIB)
-        .clang_arg(format!("-I{}", ORA_INCLUDE))
-        .default_macro_constant_type(MacroTypeVariation::Signed)
-        .clang_macro_fallback()
-        .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
-        .generate()
-        .expect("Unable to generate buildings")
-        .write_to_file(GENERATED_FILE)
-        .unwrap();
+    let oci_sdk_path = match get_ora_path() {
+        Ok(path) => path,
+        Err(err) => {
+            println!("cargo::error={err}");
+            return;
+        }
+    };
 
-    file_editor::Editor::open(GENERATED_FILE)
-        .map(|mut editor| {
-            editor.prepend(ALLOWS);
-            editor.save().expect("Cant save changed file");
-        })
-        .expect("Cant edit target file");
+    println!("cargo:rustc-link-search=native={oci_sdk_path}");
+    println!("cargo:rustc-link-lib=dylib=oci");
+}
 
-    if env::var("CARGO_FEATURE_TEST").is_err() {
-        println!("cargo:rustc-link-search=native={OCI_LIB_PATH}");
-        println!("cargo:rustc-link-lib=dylib=oci");
+fn get_ora_path() -> Result<String, &'static str> {
+    let path = match env::var("OCI_SDK_PATH") {
+        Ok(path) => PathBuf::from(path),
+        Err(_) => {
+            let mut path = PathBuf::from(USER_DIR);
+            path.push("lib");
+            path.push("instantclient");
+            path.push("sdk");
+            path.push("lib");
+            path.push("msvc");
+            path
+        }
+    };
+
+    if path.exists() {
+        Ok(path.to_string_lossy().to_string())
+    } else {
+        println!("cargo::warning=Search SDK in: {}", path.to_str().unwrap());
+        Err("OCI SDK not found")
     }
 }

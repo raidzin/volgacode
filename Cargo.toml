@@ -1,43 +1,40 @@
 [workspace]
 members = ["crates/*", "."]
-default-members = [".", "crates/volgacodelib", "crates/volgacodelib_ora"]
+default-members = [".", "crates/volgacodelib", "crates/volgacodelib_ora", "crates/volgacode_cli"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "0.5.0"
+version = "0.7.0"
 authors = ["Goncharuk Alexey <GoncharukAK@itsnn.ru>"]
+
+[workspace.dependencies]
+thiserror = "2.0.20"
+image = "0.25.10"
 
 [package]
 name = "volgacode"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-default-run = "volgacodecli"
 
 [dependencies]
 barcoders = { version = "2.0.0", features = ["image"] }
-image = "0.25.10"
+image = { workspace = true }
 imageproc = "0.27.0"
 strum = { version = "0.28.0", features = ["derive"] }
-rayon = { version = "1.12.0" }
-clap = { version = "4.6.6", features = ["derive"], optional = true }
+clap = { version = "4.6.6", features = ["string"],  optional = true }
+thiserror = { workspace = true }
 
 [patch.crates-io]
 flate2 = { git = "https://github.com/rust-lang/flate2-rs.git" }
+
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1
 lto = true
 
 [features]
-default = ["cli"]
-cli = ["dep:clap"]
-bin-test = []
-
-[[bin]]
-name = "volgacodecli"
-required-features = ["cli"]
-
-[dev-dependencies]
-assert_cmd = "2.2.2"
+clap = ["dep:clap"]

@@ -8,15 +8,15 @@ links = "ociextp"
 crate-type = ['cdylib']
 
 [dependencies]
-image = "0.25.10"
+image = { workspace = true }
+ociextp = { path = "../ociextp" }
+thiserror = { workspace = true }
 volgacode = { path = "../.." }
 
 [dev-dependencies]
-mock_ociextp = { path = "../mock_ociextp" }
-
-[build-dependencies]
-bindgen = "0.72.1"
-file-editor = "0.2.0"
+ociextp_mock = { path = "../ociextp_mock" }
 
 [features]
 test = []
+ora-alloc = []
+ora-bind = ["ociextp/ora-bind"]

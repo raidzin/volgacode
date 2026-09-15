@@ -1,10 +1,11 @@
 [package]
-name = "mock_ociextp"
+name = "ociextp"
 edition.workspace = true
 version.workspace = true
+authors.workspace = true
 
-[lib]
-crate-type = ["lib", "cdylib"]
+[features]
+ora-bind = []
 
 [build-dependencies]
 bindgen = "0.72.1"

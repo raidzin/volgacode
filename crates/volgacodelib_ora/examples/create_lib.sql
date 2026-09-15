@@ -13,9 +13,7 @@ WITH CONTEXT
 PARAMETERS (
     CONTEXT,
     code_data STRING,
-    code_data INDICATOR short,
     code_type STRING,
-    code_type INDICATOR short,
     code_size UNSIGNED int,
     generated_code OCILOBLOCATOR
 );

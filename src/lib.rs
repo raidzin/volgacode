@@ -1,20 +1,21 @@
-#![warn(missing_docs)]
 //! Обертка для удобного создания штрих-кодов
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![warn(missing_docs)]
 
 mod barcode;
 mod config;
 
 use std::{
-    fmt::Display,
     io::{self, Cursor},
     path::Path,
 };
 
 use barcoders::generators::image::Image;
 use image::{DynamicImage, ImageError, ImageFormat};
+use thiserror::Error;
 
-use crate::barcode::ItfBarcode;
-pub use crate::config::{CodeConfig, CodeSize, CodeType};
+use crate::barcode::{Code128Barcode, ItfBarcode};
+pub use crate::config::{Code128Charset, CodeConfig, CodeType};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
 const MAX_DATA_LEN: usize = 30;
@@ -23,14 +24,15 @@ const MAX_DATA_LEN: usize = 30;
 pub struct CodeCreator<'a> {
     data: &'a str,
     code_config: &'a CodeConfig,
-    generator: Box<dyn CodeGenerator<'static>>,
+    generator: Box<dyn CodeGenerator<&'a str>>,
 }
 
 impl<'a> CodeCreator<'a> {
     /// Создать новый создатель штрих кодов
     pub fn new(data: &'a str, code_config: &'a CodeConfig) -> Self {
-        let generator = match code_config.code_type {
+        let generator: Box<dyn CodeGenerator<&'a str>> = match code_config.code_type() {
             CodeType::Itf => Box::new(ItfBarcode::new()),
+            CodeType::Code128(code_type) => Box::new(Code128Barcode::new(code_type.to_owned())),
         };
 
         Self {
@@ -42,8 +44,7 @@ impl<'a> CodeCreator<'a> {
 
     /// Создать изображение
     pub fn generate_rgb(&self) -> Result<DynamicImage, VolgaCodeError> {
-        self.generator
-            .generate_image(self.data, self.code_config.size)
+        self.generator.generate_image(self.data, self.code_config)
     }
 
     /// Создать данные изображения изображения
@@ -58,10 +59,7 @@ impl<'a> CodeCreator<'a> {
     }
 
     /// Создать изображение и сохранить его в файл
-    pub fn generate_and_save<PathT: AsRef<Path>>(
-        &'a self,
-        file: PathT,
-    ) -> Result<(), VolgaCodeError> {
+    pub fn generate_and_save<PathT: AsRef<Path>>(&self, file: PathT) -> Result<(), VolgaCodeError> {
         self.generate_rgb()?
             .into_rgb8()
             .save(file)
@@ -75,7 +73,7 @@ impl<'a> CodeCreator<'a> {
     /// - \<type\>: [`CodeType`] в нижнем регистре
     /// - \<data\>: Данные штрих-кода (максимум 30 символов)
     pub fn generate_name(&self) -> String {
-        let prefix = format!("{}_code", self.code_config.code_type).to_lowercase();
+        let prefix = format!("{}_code", self.code_config.code_type()).to_lowercase();
         let len = if self.data.len() <= MAX_DATA_LEN {
             self.data.len()
         } else {
@@ -86,33 +84,46 @@ impl<'a> CodeCreator<'a> {
     }
 }
 
-trait CodeGenerator<'a> {
-    fn generate(&self, data: &str) -> Result<Vec<u8>, VolgaCodeError>;
+trait CodeGenerator<DataT>
+where
+    DataT: AsRef<str>,
+{
+    fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError>;
 
-    fn generate_image(&self, data: &str, size: CodeSize) -> Result<DynamicImage, VolgaCodeError> {
+    fn generate_image(
+        &self,
+        data: DataT,
+        config: &CodeConfig,
+    ) -> Result<DynamicImage, VolgaCodeError> {
         let encoded = self.generate(data)?;
 
-        let image = Image::png(size.into()).generate_buffer(encoded)?.into();
+        let image = Image::png(config.size()).generate_buffer(encoded)?.into();
 
         Ok(image)
     }
 }
+
 /// Варианты ошибок создания кода
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum VolgaCodeError {
     /// Ошибка генерации изображения
-    Generator(barcoders::error::Error),
+    #[error("Generation error: {0}")]
+    Generator(#[from] barcoders::error::Error),
     /// Ошибка создания JPEG из изображения или сохранения файла
-    ConvertToJpeg(ImageError),
+    #[error("Image error: {0}")]
+    ConvertToJpeg(#[from] ImageError),
     /// Неизвестный тип кода
+    #[error("Unknown code type: {0}")]
     UnknownCodeType(String),
     /// Ошибка ввода вывода
-    Io(io::Error),
+    #[error("Io error: {0}")]
+    Io(#[from] io::Error),
     /// Ошибка конфигурации
+    #[error("Config error: {0}")]
     Config(String),
 }
 
-#[cfg(feature = "cli")]
+#[cfg(feature = "clap")]
 impl VolgaCodeError {
     /// Численный код ошибки
     ///
@@ -128,43 +139,14 @@ impl VolgaCodeError {
     }
 }
 
-impl From<barcoders::error::Error> for VolgaCodeError {
-    fn from(value: barcoders::error::Error) -> Self {
-        VolgaCodeError::Generator(value)
-    }
-}
-
-impl From<ImageError> for VolgaCodeError {
-    fn from(value: ImageError) -> Self {
-        Self::ConvertToJpeg(value)
-    }
-}
-
-impl From<io::Error> for VolgaCodeError {
-    fn from(value: io::Error) -> Self {
-        Self::Io(value)
-    }
-}
-
-impl Display for VolgaCodeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Generator(err) => write!(f, "Generation error: {err}"),
-            Self::ConvertToJpeg(err) => write!(f, "Image error: {err}"),
-            Self::UnknownCodeType(unknown_code) => write!(f, "Unknown code type: {unknown_code}"),
-            Self::Io(err) => write!(f, "Io error: {err}"),
-            Self::Config(err) => write!(f, "Config error: {err}"),
-        }
-    }
-}
-
 #[cfg(test)]
 mod test {
+    #![allow(clippy::unwrap_used)]
     use super::*;
 
     #[test]
     fn correct_jpg_generation() {
-        let config = CodeConfig::default();
+        let config = CodeConfig::new_for(CodeType::Itf);
         let code = CodeCreator::new("12345678", &config);
 
         let data = code.generate_bytes(ImageFormat::Jpeg).unwrap();
@@ -174,7 +156,7 @@ mod test {
 
     #[test]
     fn incorrect_itf_code() {
-        let config = CodeConfig::default();
+        let config = CodeConfig::new_for(CodeType::Itf);
         let code = CodeCreator::new("1234e56fe78", &config);
 
         match code.generate_bytes(ImageFormat::Jpeg) {
@@ -189,7 +171,7 @@ mod test {
         const SHORT_NAME: &str = "12345678";
         const LONG_NAME: &str = "123456781234567812345678123456";
         let long_name = format!("{LONG_NAME}123456");
-        let config = CodeConfig::default();
+        let config = CodeConfig::new_for(CodeType::Itf);
 
         let short_code = CodeCreator::new(SHORT_NAME, &config);
         let long_code = CodeCreator::new(&long_name, &config);
