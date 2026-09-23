@@ -14,7 +14,7 @@ use barcoders::generators::image::Image;
 use image::{DynamicImage, ImageError, ImageFormat};
 use thiserror::Error;
 
-use crate::barcode::{Code128Barcode, ItfBarcode};
+use crate::barcode::{Code128Barcode, Ean13, ItfBarcode};
 pub use crate::config::{Code128Charset, CodeConfig, CodeType};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
@@ -33,6 +33,7 @@ impl<'a> CodeCreator<'a> {
         let generator: Box<dyn CodeGenerator<&'a str>> = match code_config.code_type() {
             CodeType::Itf => Box::new(ItfBarcode::new()),
             CodeType::Code128(code_type) => Box::new(Code128Barcode::new(code_type.to_owned())),
+            CodeType::Ean13 => Box::new(Ean13),
         };
 
         Self {

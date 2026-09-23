@@ -1,4 +1,4 @@
-use barcoders::sym::{code128::Code128, tf::TF};
+use barcoders::sym::{code128::Code128, ean13::EAN13, tf::TF};
 
 use crate::{CodeGenerator, VolgaCodeError, config::Code128Charset};
 
@@ -50,6 +50,19 @@ where
         let data = self.add_charset(data.as_ref().into());
 
         Code128::new(data)
+            .map(|barcode| barcode.encode())
+            .map_err(Into::into)
+    }
+}
+
+pub struct Ean13;
+
+impl<DataT> CodeGenerator<DataT> for Ean13
+where
+    DataT: AsRef<str>,
+{
+    fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError> {
+        EAN13::new(data)
             .map(|barcode| barcode.encode())
             .map_err(Into::into)
     }

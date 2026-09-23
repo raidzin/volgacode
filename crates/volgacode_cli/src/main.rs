@@ -104,7 +104,7 @@ pub struct VolgaCodeCli {
     pub data: Vec<String>,
 
     /// Code type
-    #[arg(long, short, default_value = "itf")]
+    #[arg(long, short, ignore_case = true, default_value = "itf")]
     pub r#type: CodeType,
 
     /// Code height [pixels]
@@ -166,7 +166,7 @@ mod tests {
         assert_jpg_and_remove(temp);
     }
 
-    const BIN_NAME: &str = "volgacode_cli";
+    const BIN_NAME: &str = "VOLGACODE_CLI";
 
     #[test]
     fn bin_barcode_generation() {

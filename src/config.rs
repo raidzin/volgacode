@@ -1,7 +1,4 @@
-use std::str::FromStr;
-
-#[cfg(feature = "clap")]
-use clap::ValueEnum;
+use std::{fmt::Display, str::FromStr};
 
 use crate::VolgaCodeError;
 
@@ -42,34 +39,49 @@ impl CodeConfig {
 }
 
 /// Поддерживаемые типы штрих-кодов
-#[derive(Clone, Copy, Default, Debug, strum::Display, strum::EnumIter)]
+#[derive(Clone, Copy, Default, Debug)]
 #[non_exhaustive]
 pub enum CodeType {
     /// ITF штрих-код
     #[default]
     Itf,
     /// Code128 штрих-код c набором символов [Code128Charset]
-    #[strum(to_string = "code128{0}")]
+    // #[strum(to_string = "code128{0}")]
     Code128(Code128Charset),
+    /// EAN13 штрих-код
+    ///
+    /// Если предоставленно 13 символов сверяет контрольное число mod10,
+    /// если 12 символов то вычисляет его
+    // #[strum(to_string = "ean13")]
+    Ean13,
+}
+
+impl Display for CodeType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CodeType::Itf => write!(f, "itf"),
+            CodeType::Code128(charset) => {
+                write!(f, "code128{}", charset.to_string().to_lowercase())
+            }
+            CodeType::Ean13 => write!(f, "ean13"),
+        }
+    }
 }
 
 #[cfg(feature = "clap")]
-impl ValueEnum for CodeType {
+impl ::clap::ValueEnum for CodeType {
     fn value_variants<'a>() -> &'a [Self] {
         &[
             CodeType::Itf,
             CodeType::Code128(Code128Charset::A),
             CodeType::Code128(Code128Charset::B),
             CodeType::Code128(Code128Charset::C),
+            CodeType::Ean13,
         ]
     }
 
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        let value = self.to_string();
-        let variant = clap::builder::PossibleValue::new(&value)
-            .alias(value.to_lowercase())
-            .alias(value.to_uppercase());
-        Some(variant)
+    fn to_possible_value(&self) -> Option<::clap::builder::PossibleValue> {
+        Some(self.to_string().into())
     }
 }
 
@@ -77,11 +89,12 @@ impl TryFrom<&str> for CodeType {
     type Error = VolgaCodeError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.to_lowercase().as_str() {
+        match dbg!(value.to_lowercase().as_str()) {
             "itf" => Ok(CodeType::Itf),
-            "code128::a" => Ok(CodeType::Code128(Code128Charset::A)),
-            "code128::b" => Ok(CodeType::Code128(Code128Charset::B)),
-            "code128::c" => Ok(CodeType::Code128(Code128Charset::C)),
+            "code128a" => Ok(CodeType::Code128(Code128Charset::A)),
+            "code128b" => Ok(CodeType::Code128(Code128Charset::B)),
+            "code128c" => Ok(CodeType::Code128(Code128Charset::C)),
+            "ean13" => Ok(CodeType::Ean13),
             _ => Err(VolgaCodeError::UnknownCodeType(value.to_owned())),
         }
     }
@@ -107,6 +120,7 @@ impl CodeSize {
         match code_type {
             CodeType::Itf => Self(50),
             CodeType::Code128(_) => Self(75),
+            CodeType::Ean13 => Self(50),
         }
     }
 }
