@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/*", "."]
-default-members = [".", "crates/volgacodelib", "crates/volgacode_cli"]
+default-members = ["crates/volgacode_cli"]
 resolver = "3"
 
 [workspace.package]
