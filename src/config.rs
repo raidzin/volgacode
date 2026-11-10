@@ -10,7 +10,7 @@ pub struct CodeConfig {
 }
 
 impl CodeConfig {
-    /// Создать параметры по умолчанию для штрихкода типа [CodeType]
+    /// Создать параметры по умолчанию для штрих-кода типа [CodeType]
     pub fn new_for(code_type: CodeType) -> Self {
         Self {
             code_type,
@@ -31,7 +31,7 @@ impl CodeConfig {
     pub fn with_size(mut self, size: Option<u32>) -> Self {
         match size {
             Some(size) if size > 0 => self.size = CodeSize(size),
-            Some(_) => (),
+            Some(incorrect_size) => panic!("Incorrect code size: {incorrect_size}"),
             None => (),
         };
         self
@@ -46,13 +46,11 @@ pub enum CodeType {
     #[default]
     Itf,
     /// Code128 штрих-код c набором символов [Code128Charset]
-    // #[strum(to_string = "code128{0}")]
     Code128(Code128Charset),
     /// EAN13 штрих-код
     ///
-    /// Если предоставленно 13 символов сверяет контрольное число mod10,
+    /// Если предоставлено 13 символов сверяет контрольное число mod10,
     /// если 12 символов то вычисляет его
-    // #[strum(to_string = "ean13")]
     Ean13,
 }
 
@@ -68,28 +66,11 @@ impl Display for CodeType {
     }
 }
 
-#[cfg(feature = "clap")]
-impl ::clap::ValueEnum for CodeType {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[
-            CodeType::Itf,
-            CodeType::Code128(Code128Charset::A),
-            CodeType::Code128(Code128Charset::B),
-            CodeType::Code128(Code128Charset::C),
-            CodeType::Ean13,
-        ]
-    }
-
-    fn to_possible_value(&self) -> Option<::clap::builder::PossibleValue> {
-        Some(self.to_string().into())
-    }
-}
-
 impl TryFrom<&str> for CodeType {
     type Error = VolgaCodeError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match dbg!(value.to_lowercase().as_str()) {
+        match value.to_lowercase().as_str() {
             "itf" => Ok(CodeType::Itf),
             "code128a" => Ok(CodeType::Code128(Code128Charset::A)),
             "code128b" => Ok(CodeType::Code128(Code128Charset::B)),
@@ -104,9 +85,9 @@ impl TryFrom<&str> for CodeType {
 #[derive(Debug, Clone, Copy, strum::Display, Default)]
 pub enum Code128Charset {
     #[default]
-    /// Cимволы в формате ASCII от 00 до 95, специальные символы и символы FNC 1-4
+    /// Символы в формате ASCII от 00 до 95, специальные символы и символы FNC 1-4
     A,
-    /// Cимволы в формате ASCII от 32 до 127, специальные символы и символы FNC 1-4
+    /// Символы в формате ASCII от 32 до 127, специальные символы и символы FNC 1-4
     B,
     /// Числа от 00 до 99 и символ FNC 1
     C,

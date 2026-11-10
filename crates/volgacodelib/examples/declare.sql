@@ -1,4 +1,5 @@
 -- Инициализация библиотеки если не было
+-- В триггере `WHEN-NEW-FORM-INSTANCE` нужно написать следующий код:
 IF NOT ORA_FFI.is_loaded('volgacodelib') THEN
    ORA_FFI.load_library('C:\TMP\volgacode\volgacodelib\', 'volgacodelib.dll');
 END IF;

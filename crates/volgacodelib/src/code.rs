@@ -6,7 +6,7 @@ use std::{
 
 use image::ImageFormat;
 use thiserror::Error;
-use volgacode::{CodeConfig, CodeCreator, VolgaCodeError};
+use volgacode::{CodeConfig, CodeGenerator, VolgaCodeError};
 
 /// Результат создания кода
 ///
@@ -46,12 +46,12 @@ impl Code {
         }
 
         let data = unsafe { CStr::from_ptr(data).to_str()? };
-
         let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
+        let size = if size > 0 { Some(size) } else { None };
 
-        let config = CodeConfig::new_for(code_type).with_size(Some(size));
+        let config = CodeConfig::new_for(code_type).with_size(size);
 
-        CodeCreator::new(data, &config)
+        CodeGenerator::new(data, &config)
             .generate_bytes(ImageFormat::Jpeg)
             .map(Code::new)
             .map_err(CodeGenerationError::from)

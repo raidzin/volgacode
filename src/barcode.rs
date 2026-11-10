@@ -1,6 +1,6 @@
 use barcoders::sym::{code128::Code128, ean13::EAN13, tf::TF};
 
-use crate::{CodeGenerator, VolgaCodeError, config::Code128Charset};
+use crate::{CodeGeneratorBackend, VolgaCodeError, config::Code128Charset};
 
 pub struct ItfBarcode;
 
@@ -10,7 +10,7 @@ impl ItfBarcode {
     }
 }
 
-impl<DataT> CodeGenerator<DataT> for ItfBarcode
+impl<DataT> CodeGeneratorBackend<DataT> for ItfBarcode
 where
     DataT: AsRef<str>,
 {
@@ -42,7 +42,7 @@ impl Code128Barcode {
     }
 }
 
-impl<DataT> CodeGenerator<DataT> for Code128Barcode
+impl<DataT> CodeGeneratorBackend<DataT> for Code128Barcode
 where
     DataT: AsRef<str>,
 {
@@ -57,7 +57,7 @@ where
 
 pub struct Ean13;
 
-impl<DataT> CodeGenerator<DataT> for Ean13
+impl<DataT> CodeGeneratorBackend<DataT> for Ean13
 where
     DataT: AsRef<str>,
 {

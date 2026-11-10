@@ -25,9 +25,11 @@ pub use code::Code;
 /// # Примеры
 ///
 /// ```rust
-/// use volgacodelib::generate;
+/// # use volgacodelib::{free, generate};
 ///
 /// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
+///
+/// unsafe { free(code) }
 /// ```
 /// # Safety
 ///
@@ -54,8 +56,7 @@ pub unsafe extern "C" fn generate(
 ///
 /// ```rust
 /// # use std::ptr;
-/// # use std::ffi::c_char;
-/// # use volgacodelib::{Code, get_len, generate};
+/// # use volgacodelib::{Code, free, generate, get_len};
 ///
 /// let code = unsafe { generate(c"123456".as_ptr(), c"itf".as_ptr(), 0) };
 ///
@@ -63,6 +64,8 @@ pub unsafe extern "C" fn generate(
 ///     assert_eq!(get_len(code as *const Code), 1517);
 ///     assert_eq!(get_len(ptr::null()), 0);
 /// }
+///
+/// # unsafe { free(code) }
 /// ```
 /// # Safety
 ///
@@ -165,16 +168,34 @@ mod test {
     use std::alloc::{self, Layout};
 
     use image::ImageFormat;
-    use volgacode::{CodeConfig, CodeCreator, CodeType};
+    use volgacode::{CodeConfig, CodeGenerator, CodeType};
 
     use super::*;
 
     #[test]
     fn correct_data() {
-        let data = "123456\0";
-        let correct_data = get_correct_bytes(data);
+        const DATA: &str = "123456\0";
+        const SIZE: u32 = 20;
+        let correct_data = get_correct_bytes(DATA, Some(SIZE));
 
-        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr() as *const i8, c"ITF".as_ptr(), SIZE) };
+
+        let data_from_code = unsafe { image_from_ptr((*code).data, (*code).data_len as usize) };
+
+        assert_eq!(correct_data, data_from_code);
+
+        unsafe {
+            free(code);
+        }
+    }
+
+    #[test]
+    fn default_size() {
+        const DATA: &str = "123456\0";
+        const SIZE: u32 = 0; // it shout be default
+        let correct_data = get_correct_bytes(DATA, None);
+
+        let code = unsafe { generate(DATA.as_ptr() as *const i8, c"ITF".as_ptr(), SIZE) };
 
         let data_from_code = unsafe { image_from_ptr((*code).data, (*code).data_len as usize) };
 
@@ -200,9 +221,9 @@ mod test {
 
     #[test]
     fn incorrect_code() {
-        let data = c"03\x99\t345";
+        const DATA: &CStr = c"03\x99\t345";
 
-        let code = unsafe { generate(data.as_ptr(), c"ITF".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr(), c"ITF".as_ptr(), 20) };
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
@@ -215,9 +236,9 @@ mod test {
 
     #[test]
     fn incorrect_code_type() {
-        let data = c"034345";
+        const DATA: &CStr = c"034345";
 
-        let code = unsafe { generate(data.as_ptr(), c"ITF_F".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr(), c"ITF_F".as_ptr(), 20) };
 
         let error = unsafe { CStr::from_ptr((*code).err).to_str().unwrap() };
 
@@ -230,10 +251,11 @@ mod test {
 
     #[test]
     fn correct_get_len() {
-        let data = "123456\0";
-        let correct_data = get_correct_bytes(data);
+        const DATA: &str = "123456\0";
+        const SIZE: u32 = 20;
+        let correct_data = get_correct_bytes(DATA, Some(SIZE));
 
-        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr() as *const i8, c"ITF".as_ptr(), SIZE) };
 
         unsafe {
             assert_eq!(correct_data.len(), get_len(code) as usize);
@@ -243,10 +265,11 @@ mod test {
 
     #[test]
     fn correct_write_to_buf() {
-        let data = "123456\0";
-        let correct_data = get_correct_bytes(data);
+        const DATA: &str = "123456\0";
+        const SIZE: u32 = 20;
+        let correct_data = get_correct_bytes(DATA, Some(SIZE));
 
-        let code = unsafe { generate(data.as_ptr() as *const i8, c"ITF".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr() as *const i8, c"ITF".as_ptr(), SIZE) };
 
         unsafe {
             let len = get_len(code) as usize;
@@ -265,9 +288,10 @@ mod test {
 
     #[test]
     fn correct_get_error() {
-        let data = c"03\x99\t345";
+        const DATA: &CStr = c"03\x99\t345";
+        const SIZE: u32 = 20;
 
-        let code = unsafe { generate(data.as_ptr(), c"ITF".as_ptr(), 20) };
+        let code = unsafe { generate(DATA.as_ptr(), c"ITF".as_ptr(), SIZE) };
 
         unsafe {
             let str_layout = Layout::array::<u8>(3000).unwrap();
@@ -293,13 +317,10 @@ mod test {
         }
     }
 
-    fn get_correct_bytes(data: &str) -> Box<[u8]> {
-        CodeCreator::new(
-            data,
-            &CodeConfig::new_for(CodeType::Itf).with_size(Some(20)),
-        )
-        .generate_bytes(ImageFormat::Jpeg)
-        .unwrap()
+    fn get_correct_bytes(data: &str, size: Option<u32>) -> Box<[u8]> {
+        CodeGenerator::new(data, &CodeConfig::new_for(CodeType::Itf).with_size(size))
+            .generate_bytes(ImageFormat::Jpeg)
+            .unwrap()
     }
 }
 

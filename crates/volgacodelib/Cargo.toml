@@ -1,15 +1,15 @@
 [package]
 name = "volgacodelib"
-edition.workspace = true
 version.workspace = true
+edition.workspace = true
 
 [lib]
-crate-type = ['cdylib']
+crate-type = ["cdylib", "lib"]
 
 [dependencies]
-image = { workspace = true }
-thiserror = { workspace = true }
-volgacode = { path = "../.." }
+image.workspace = true
+thiserror.workspace = true
+volgacode.workspace = true
 
 [build-dependencies]
 cbindgen = "0.29.4"

@@ -5,13 +5,11 @@
 mod barcode;
 mod config;
 
-use std::{
-    io::{self, Cursor},
-    path::Path,
-};
+use std::{fmt::Debug, io::Cursor, path::Path};
 
 use barcoders::generators::image::Image;
 use image::{DynamicImage, ImageError, ImageFormat};
+use safename::PathError;
 use thiserror::Error;
 
 use crate::barcode::{Code128Barcode, Ean13, ItfBarcode};
@@ -21,16 +19,16 @@ const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
 const MAX_DATA_LEN: usize = 30;
 
 /// Создатель штрих-кодов
-pub struct CodeCreator<'a> {
+pub struct CodeGenerator<'a> {
     data: &'a str,
     code_config: &'a CodeConfig,
-    generator: Box<dyn CodeGenerator<&'a str>>,
+    generator: Box<dyn CodeGeneratorBackend<&'a str>>,
 }
 
-impl<'a> CodeCreator<'a> {
+impl<'a> CodeGenerator<'a> {
     /// Создать новый создатель штрих кодов
     pub fn new(data: &'a str, code_config: &'a CodeConfig) -> Self {
-        let generator: Box<dyn CodeGenerator<&'a str>> = match code_config.code_type() {
+        let generator: Box<dyn CodeGeneratorBackend<&'a str>> = match code_config.code_type() {
             CodeType::Itf => Box::new(ItfBarcode::new()),
             CodeType::Code128(code_type) => Box::new(Code128Barcode::new(code_type.to_owned())),
             CodeType::Ean13 => Box::new(Ean13),
@@ -60,7 +58,17 @@ impl<'a> CodeCreator<'a> {
     }
 
     /// Создать изображение и сохранить его в файл
-    pub fn generate_and_save<PathT: AsRef<Path>>(&self, file: PathT) -> Result<(), VolgaCodeError> {
+    pub fn generate_and_save<PathT>(&self, file: PathT) -> Result<(), VolgaCodeError>
+    where
+        PathT: AsRef<Path> + Debug,
+    {
+        let file = file
+            .as_ref()
+            .to_str()
+            .unwrap_or_else(|| panic!("Cant convert path: {file:?} to str"));
+
+        safename::validate_path(file)?;
+
         self.generate_rgb()?
             .into_rgb8()
             .save(file)
@@ -81,11 +89,15 @@ impl<'a> CodeCreator<'a> {
             MAX_DATA_LEN
         };
 
-        format!("{prefix}_{}.jpg", &self.data[..len])
+        let filename = format!("{prefix}_{}.jpg", &self.data[..len]);
+        let filename = safename::sanitize_file(filename)
+            .unwrap_or_else(|err| panic!("Filename too long: {err}"));
+
+        unsafe { String::from_utf8_unchecked(filename) }
     }
 }
 
-trait CodeGenerator<DataT>
+trait CodeGeneratorBackend<DataT>
 where
     DataT: AsRef<str>,
 {
@@ -116,28 +128,9 @@ pub enum VolgaCodeError {
     /// Неизвестный тип кода
     #[error("Unknown code type: {0}")]
     UnknownCodeType(String),
-    /// Ошибка ввода вывода
-    #[error("Io error: {0}")]
-    Io(#[from] io::Error),
-    /// Ошибка конфигурации
-    #[error("Config error: {0}")]
-    Config(String),
-}
-
-#[cfg(feature = "clap")]
-impl VolgaCodeError {
-    /// Численный код ошибки
-    ///
-    /// Используется в исполняемом файле
-    pub fn error_number(&self) -> i32 {
-        match self {
-            VolgaCodeError::Generator(_) => 1,
-            VolgaCodeError::ConvertToJpeg(_) => 2,
-            VolgaCodeError::UnknownCodeType(_) => 3,
-            VolgaCodeError::Io(_) => 4,
-            VolgaCodeError::Config(_) => 5,
-        }
-    }
+    /// Некорректное имя файла
+    #[error("Filename error: {0}")]
+    Path(#[from] PathError),
 }
 
 #[cfg(test)]
@@ -148,7 +141,7 @@ mod test {
     #[test]
     fn correct_jpg_generation() {
         let config = CodeConfig::new_for(CodeType::Itf);
-        let code = CodeCreator::new("12345678", &config);
+        let code = CodeGenerator::new("12345678", &config);
 
         let data = code.generate_bytes(ImageFormat::Jpeg).unwrap();
 
@@ -158,24 +151,24 @@ mod test {
     #[test]
     fn incorrect_itf_code() {
         let config = CodeConfig::new_for(CodeType::Itf);
-        let code = CodeCreator::new("1234e56fe78", &config);
+        let code = CodeGenerator::new("1234e56fe78", &config);
 
         match code.generate_bytes(ImageFormat::Jpeg) {
-            Ok(_) => panic!("It should not return Ok"),
+            Ok(ok) => panic!("It should not return Ok: {ok:?}"),
             Err(VolgaCodeError::Generator(_)) => {}
-            Err(_) => panic!("It should not return correct error"),
+            Err(err) => panic!("It returned incorrect Err: {err}"),
         }
     }
 
     #[test]
-    fn test_name_generation() {
+    fn name_generation() {
         const SHORT_NAME: &str = "12345678";
         const LONG_NAME: &str = "123456781234567812345678123456";
         let long_name = format!("{LONG_NAME}123456");
         let config = CodeConfig::new_for(CodeType::Itf);
 
-        let short_code = CodeCreator::new(SHORT_NAME, &config);
-        let long_code = CodeCreator::new(&long_name, &config);
+        let short_code = CodeGenerator::new(SHORT_NAME, &config);
+        let long_code = CodeGenerator::new(&long_name, &config);
 
         assert_eq!(
             short_code.generate_name(),
@@ -184,6 +177,20 @@ mod test {
         assert_eq!(
             long_code.generate_name().as_str(),
             format!("itf_code_{LONG_NAME}.jpg")
+        );
+    }
+
+    #[test]
+    fn name_generation_with_incorrect_symbols() {
+        const IN_NAME: &str = "*12345678*";
+        const OUT_NAME: &str = "_12345678_";
+        let config = CodeConfig::new_for(CodeType::Code128(Code128Charset::A));
+
+        let short_code = CodeGenerator::new(IN_NAME, &config);
+
+        assert_eq!(
+            short_code.generate_name(),
+            format!("code128a_code_{OUT_NAME}.jpg")
         );
     }
 }

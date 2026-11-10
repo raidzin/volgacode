@@ -44,6 +44,9 @@
     "биндинг",
     "аллокатора",
     "rustc",
-    "rustup"
+    "rustup",
+    "thiserror",
+    "safename",
+    "cbindgen"
   ]
 }
