@@ -43,7 +43,7 @@ clippy:
 test:
   stage: test
   script:
-    - cargo test --workspace --locked --verbose
+    - cargo test --locked
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -51,7 +51,7 @@ test:
 build:
   stage: build
   script:
-    - cargo build --release --locked --workspace
+    - cargo build --release --locked
   artifacts:
     paths:
       - target/release/
@@ -63,7 +63,7 @@ build:
 build:windows:
   stage: build
   variables:
-    TARGET: x86-64-pc-windows-msvc
+    TARGET: x86_64-pc-windows-msvc
   cache:
     key: xwin-msvc
     paths:
@@ -74,7 +74,7 @@ build:windows:
     - rustup target add ${TARGET}
     - cargo install --locked cargo-xwin
   script:
-    - cargo xwin build --release --locked --workspace --target ${TARGET}
+    - cargo xwin build --release --locked --target ${TARGET}
   artifacts:
     paths:
       - target/${TARGET}/release/
