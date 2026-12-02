@@ -7,7 +7,7 @@
 mod code;
 
 use std::{
-    ffi::{CStr, c_char, c_uchar},
+    ffi::{CStr, c_char, c_uchar, c_void},
     ptr,
 };
 
@@ -153,7 +153,7 @@ pub unsafe extern "C" fn write_err_to_buf(code: *const Code, str_buf: *mut c_cha
 /// # Safety
 /// Указатель обязан быть на структуру [Code]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn free(code: *const Code) {
+pub unsafe extern "C" fn free(code: *mut c_void) {
     unsafe {
         if !code.is_null() {
             drop(Code::from_raw(code as *mut Code));
@@ -185,7 +185,7 @@ mod test {
         assert_eq!(correct_data, data_from_code);
 
         unsafe {
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -202,7 +202,7 @@ mod test {
         assert_eq!(correct_data, data_from_code);
 
         unsafe {
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -215,7 +215,7 @@ mod test {
         assert_eq!(error, "No data provided");
 
         unsafe {
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -230,7 +230,7 @@ mod test {
         assert!(error.contains("Utf-8 err:"));
 
         unsafe {
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -245,7 +245,7 @@ mod test {
         assert_eq!(error, "Unknown code type: ITF_F");
 
         unsafe {
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -259,7 +259,7 @@ mod test {
 
         unsafe {
             assert_eq!(correct_data.len(), get_len(code) as usize);
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -282,7 +282,7 @@ mod test {
                 Vec::from_raw_parts(buf, len, len).into_boxed_slice()
             );
 
-            free(code);
+            free(code as *mut c_void);
         }
     }
 
@@ -304,7 +304,7 @@ mod test {
             assert!(error.contains("Utf-8 err:"));
 
             alloc::dealloc(buf, str_layout);
-            free(code);
+            free(code as *mut c_void);
         }
     }
 

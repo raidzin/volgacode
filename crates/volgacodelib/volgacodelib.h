@@ -131,4 +131,4 @@ void write_err_to_buf(const struct Code *code,
  * # Safety
  * Указатель обязан быть на структуру [Code]
  */
-void free(const struct Code *code);
+void free(void *code);

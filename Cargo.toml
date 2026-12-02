@@ -6,7 +6,6 @@ edition.workspace = true
 [dependencies]
 barcoders = { version = "2.0.0", features = ["image"] }
 image.workspace = true
-imageproc = "0.27.0"
 safename = { version = "0.1.0", default-features = false, features = ["block-brackets", "block-chaining", "block-colon", "block-expansion", "block-redirection", "block-space"] }
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror.workspace = true
