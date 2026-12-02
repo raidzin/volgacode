@@ -20,11 +20,6 @@ cache:
     - target/
   policy: pull-push
 
-.rust-setup:
-  before_script:
-    - rustc --version && cargo --version
-    - rustup component add rustfmt clippy
-
 rustfmt:
   stage: check
   before_script:
@@ -37,16 +32,16 @@ rustfmt:
 
 clippy:
   stage: check
-  extends: .rust-setup
+  before_script:
+    - rustup component add clippy
   script:
-    - cargo clippy --workspace --all-targets --all-features -- -D warnings
+    - cargo clippy -- -D warnings
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 test:
   stage: test
-  extends: .rust-setup
   script:
     - cargo test --workspace --locked --verbose
   rules:

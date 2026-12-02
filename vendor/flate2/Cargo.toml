@@ -26,9 +26,9 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = """
-DEFLATE compression and decompression exposed as Read/BufRead/Write streams.\r
-Supports miniz_oxide and multiple zlib implementations. Supports zlib, gzip,\r
-and raw deflate streams.\r
+DEFLATE compression and decompression exposed as Read/BufRead/Write streams.
+Supports miniz_oxide and multiple zlib implementations. Supports zlib, gzip,
+and raw deflate streams.
 """
 homepage = "https://github.com/rust-lang/flate2-rs"
 documentation = "https://docs.rs/flate2"
@@ -263,9 +263,6 @@ features = ["rust-allocator"]
 optional = true
 default-features = false
 
-[dev-dependencies]
-rand = "0.9"
-
 [dev-dependencies.futures]
 version = "0.3"
 default-features = false
@@ -273,6 +270,9 @@ default-features = false
 [dev-dependencies.quickcheck]
 version = "1.0"
 default-features = false
+
+[dev-dependencies.rand]
+version = "0.9"
 
 [lints.rust.unexpected_cfgs]
 level = "warn"

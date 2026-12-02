@@ -31,6 +31,3 @@ debug = "line-tables-only"
 [profile.release]
 lto = true
 codegen-units = 1
-
-[patch.crates-io]
-flate2 = { git = "https://github.com/rust-lang/flate2-rs.git" }
