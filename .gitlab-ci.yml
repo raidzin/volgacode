@@ -27,9 +27,10 @@ cache:
 
 rustfmt:
   stage: check
-  extends: .rust-setup
+  before_script:
+    - rustup toolchain install nightly --profile minimal --component rustfmt
   script:
-    - cargo fmt --all -- --check
+    - cargo +nightly fmt --all -- --check
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
