@@ -1,0 +1,9 @@
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source."git+https://github.com/rust-lang/flate2-rs.git"]
+replace-with = "vendored-sources"
+git = "https://github.com/rust-lang/flate2-rs.git"
+
+[source.vendored-sources]
+directory = "vendor"

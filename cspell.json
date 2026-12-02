@@ -47,6 +47,7 @@
     "rustup",
     "thiserror",
     "safename",
-    "cbindgen"
+    "cbindgen",
+    "pytest"
   ]
 }

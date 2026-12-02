@@ -6,16 +6,19 @@ RELEASE_TARGET = TARGET_DIR / "release" / "volgacodelib.dll"
 
 
 def main():
-    from volgacodelib import generate, load_dll
+    import volgacodelib
 
-    load_dll(DEBUG_TARGET)
+    volgacodelib.load_dll(RELEASE_TARGET)
 
-    with generate("1234", "itf") as code:
-        print(code.error())
-        data = code.data()
+    code = volgacodelib.generate("123d4", "code128b")
 
-    if data is not None:
-        Path("image.jpg").write_bytes(data)
+    data_len = volgacodelib.get_len(code)
+    print(f"{data_len=}")
+    data = bytearray(data_len)
+    volgacodelib.write_to_buf(code, data)
+
+    with open("ttt.jpg", "wb") as file:
+        file.write(data)
 
 
 if __name__ == "__main__":

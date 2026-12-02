@@ -12,7 +12,7 @@ use image::{DynamicImage, ImageError, ImageFormat};
 use safename::PathError;
 use thiserror::Error;
 
-use crate::barcode::{Code128Barcode, Ean13, ItfBarcode};
+use crate::barcode::{Code39Barcode, Code128Barcode, Ean13, ItfBarcode};
 pub use crate::config::{Code128Charset, CodeConfig, CodeType};
 
 const TRIM_SYMBOLS: [char; 4] = ['\n', '\r', ' ', '\0'];
@@ -31,6 +31,7 @@ impl<'a> CodeGenerator<'a> {
         let generator: Box<dyn CodeGeneratorBackend<&'a str>> = match code_config.code_type() {
             CodeType::Itf => Box::new(ItfBarcode::new()),
             CodeType::Code128(code_type) => Box::new(Code128Barcode::new(code_type.to_owned())),
+            CodeType::Code39 => Box::new(Code39Barcode),
             CodeType::Ean13 => Box::new(Ean13),
         };
 

@@ -47,6 +47,8 @@ pub enum CodeType {
     Itf,
     /// Code128 штрих-код c набором символов [Code128Charset]
     Code128(Code128Charset),
+    /// Code39 штрих-код
+    Code39,
     /// EAN13 штрих-код
     ///
     /// Если предоставлено 13 символов сверяет контрольное число mod10,
@@ -61,15 +63,16 @@ impl Display for CodeType {
             CodeType::Code128(charset) => {
                 write!(f, "code128{}", charset.to_string().to_lowercase())
             }
+            CodeType::Code39 => write!(f, "code39"),
             CodeType::Ean13 => write!(f, "ean13"),
         }
     }
 }
 
-impl TryFrom<&str> for CodeType {
-    type Error = VolgaCodeError;
+impl FromStr for CodeType {
+    type Err = VolgaCodeError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.to_lowercase().as_str() {
             "itf" => Ok(CodeType::Itf),
             "code128a" => Ok(CodeType::Code128(Code128Charset::A)),
@@ -101,6 +104,7 @@ impl CodeSize {
         match code_type {
             CodeType::Itf => Self(50),
             CodeType::Code128(_) => Self(75),
+            CodeType::Code39 => Self(50),
             CodeType::Ean13 => Self(50),
         }
     }

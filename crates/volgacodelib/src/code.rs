@@ -1,12 +1,12 @@
 use std::{
     ffi::{CStr, CString, c_char, c_uchar, c_uint},
     ptr,
-    str::Utf8Error,
+    str::{FromStr, Utf8Error},
 };
 
 use image::ImageFormat;
 use thiserror::Error;
-use volgacode::{CodeConfig, CodeGenerator, VolgaCodeError};
+use volgacode::{CodeConfig, CodeGenerator, CodeType, VolgaCodeError};
 
 /// Результат создания кода
 ///
@@ -45,8 +45,8 @@ impl Code {
             return Err(CodeGenerationError::NoCodeType);
         }
 
-        let data = unsafe { CStr::from_ptr(data).to_str()? };
-        let code_type = unsafe { CStr::from_ptr(code_type).to_str()?.try_into()? };
+        let data = unsafe { CStr::from_ptr(data) }.to_str()?;
+        let code_type = CodeType::from_str(unsafe { CStr::from_ptr(code_type) }.to_str()?)?;
         let size = if size > 0 { Some(size) } else { None };
 
         let config = CodeConfig::new_for(code_type).with_size(size);

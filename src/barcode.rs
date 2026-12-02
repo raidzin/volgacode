@@ -1,4 +1,4 @@
-use barcoders::sym::{code128::Code128, ean13::EAN13, tf::TF};
+use barcoders::sym::{code39::Code39, code128::Code128, ean13::EAN13, tf::TF};
 
 use crate::{CodeGeneratorBackend, VolgaCodeError, config::Code128Charset};
 
@@ -63,6 +63,19 @@ where
 {
     fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError> {
         EAN13::new(data)
+            .map(|barcode| barcode.encode())
+            .map_err(Into::into)
+    }
+}
+
+pub struct Code39Barcode;
+
+impl<DataT> CodeGeneratorBackend<DataT> for Code39Barcode
+where
+    DataT: AsRef<str>,
+{
+    fn generate(&self, data: DataT) -> Result<Vec<u8>, VolgaCodeError> {
+        Code39::new(data)
             .map(|barcode| barcode.encode())
             .map_err(Into::into)
     }

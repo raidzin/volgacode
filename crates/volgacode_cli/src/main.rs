@@ -175,6 +175,7 @@ impl ValueEnum for Type {
             Type(CodeType::Code128(Code128Charset::A)),
             Type(CodeType::Code128(Code128Charset::B)),
             Type(CodeType::Code128(Code128Charset::C)),
+            Type(CodeType::Code39),
             Type(CodeType::Ean13),
         ]
     }

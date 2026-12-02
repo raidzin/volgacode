@@ -1,0 +1,77 @@
+[package]
+name = "safename"
+version = "0.1.0"
+authors = ["Adam Mill <hismajesty@theroyalwhee.com>"]
+edition = "2024"
+rust-version = "1.89.0"
+description = "Filename and path validation for security hardening"
+keywords = ["filename", "security", "validation", "path", "sanitization"]
+categories = ["filesystem"]
+license = "Apache-2.0"
+repository = "https://github.com/theroyalwhee0/safename"
+homepage = "https://github.com/theroyalwhee0/safename"
+documentation = "https://docs.rs/safename"
+exclude = [
+    "CLAUDE.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    ".markdownlintrc",
+    "clippy.toml",
+]
+
+[features]
+default = ["low", "require-utf8"]
+# Cross-platform safety: blocks colon and backslash
+low = ["block-colon", "block-backslash"]
+# Shell safety: blocks shell metacharacters without breaking common filenames
+medium = ["low", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
+# Maximum restriction: includes brackets and spaces which may break common filenames
+high = ["medium", "block-brackets", "block-space"]
+# Block colon (:) to prevent injection in PATH, LD_LIBRARY_PATH, /etc/passwd-style formats
+block-colon = []
+# Block backslash (\) to prevent path traversal via cross-platform normalization
+block-backslash = []
+# Block single (') and double (") quotes to prevent shell injection
+block-quotes = []
+# Block shell command chaining (&, ;, |) for &&, ;, and ||
+block-chaining = []
+# Block redirection (|, >, <) to prevent shell I/O manipulation
+block-redirection = []
+# Block shell expansion characters ($, %, *, ?, `)
+block-expansion = []
+# Block brackets and parentheses ([], ()) - subshells and glob classes
+block-brackets = []
+# Block spaces everywhere (not just leading/trailing)
+block-space = []
+# Require valid UTF-8 filenames
+require-utf8 = []
+# Require ASCII-only filenames (bytes 0x00-0x7F)
+require-ascii = []
+
+[dependencies]
+thiserror = "2.0.17"
+
+[dev-dependencies]
+proptest = "1.9.0"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.rustdoc]
+missing_crate_level_docs = "deny"
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_codeblock_attributes = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+
+[lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
+disallowed_methods = "deny"
+missing_docs_in_private_items = "deny"
+missing_panics_doc = "deny"
+missing_errors_doc = "deny"
+missing_safety_doc = "deny"
