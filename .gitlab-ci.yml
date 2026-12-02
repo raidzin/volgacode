@@ -50,7 +50,6 @@ test:
 
 build:
   stage: build
-  extends: .rust-setup
   script:
     - cargo build --release --locked --workspace
   artifacts:
